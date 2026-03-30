@@ -14,14 +14,16 @@ builder.Logging.AddDebug();
 
 // Add services to the container.
 
+builder.Services.AddHttpContextAccessor();
 builder.Services.AddDbContext<StudentAssesmentDbContext>(o =>
     o.UseSqlServer(builder.Configuration.GetConnectionString("AssessmentDefault")), ServiceLifetime.Scoped);
 builder.Services.AddIdentity<ApplicationUser, ApplicationRole>(o =>
 {
-    o.Password.RequireDigit = false;
-    o.Password.RequireNonAlphanumeric = false;
-    o.Password.RequireUppercase = false;
-    o.Password.RequireLowercase = false;
+    o.Password.RequireDigit = true;
+    o.Password.RequireNonAlphanumeric = true;
+    o.Password.RequireUppercase = true;
+    o.Password.RequireLowercase = true;
+    o.Password.RequiredLength = 8;
     o.Lockout.MaxFailedAccessAttempts = 6;
     o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(60);
 }).AddDefaultTokenProviders().AddEntityFrameworkStores<StudentAssesmentDbContext>();
@@ -85,7 +87,7 @@ using (var scope = app.Services.CreateScope())
     var services = scope.ServiceProvider;
     var context = services.GetRequiredService<StudentAssesmentDbContext>();
     var seed = services.GetRequiredService<seed>();
-    seed.InsertDB();
+    await seed.InsertDBAsync();
 }
 
 // Configure the HTTP request pipeline.

@@ -14,14 +14,16 @@ public class InvitationService : IInvitationService
     private readonly IEmailService _email;
     private readonly LinkGenerator _links;
     private readonly IHttpContextAccessor _http;
+    private readonly ILogger<InvitationService> _logger;
 
     public InvitationService(StudentAssesmentDbContext db, IEmailService email, LinkGenerator links,
-        IHttpContextAccessor http)
+        IHttpContextAccessor http, ILogger<InvitationService> logger)
     {
         _db = db;
         _email = email;
         _links = links;
         _http = http;
+        _logger = logger;
     }
 
     public async Task<int> ImportCsvAsync(string groupId, Stream csvStream, string? defaultMessage)
@@ -85,22 +87,26 @@ public class InvitationService : IInvitationService
         var host = http?.Request.Host.Value ?? "yourdomain.com"; // fallback if background job
         int sent = 0;
 
+        // Ensure all tokens are set before sending (single DB round-trip)
+        bool tokensUpdated = false;
         foreach (var inv in pending)
         {
-            // Ensure token exists
             if (string.IsNullOrWhiteSpace(inv.Token))
             {
                 inv.Token = Guid.NewGuid().ToString("N");
-                await _db.SaveChangesAsync();
+                tokensUpdated = true;
             }
-            
+        }
+        if (tokensUpdated)
+            await _db.SaveChangesAsync();
+
+        foreach (var inv in pending)
+        {
             bool isExpired = inv.ExpiresAtUtc < now;
-        
-            // If invitation has expired (for any reason), update expiration date
+
+            // If invitation has expired, reset to 14 days from now
             if (isExpired)
-            {
-                inv.ExpiresAtUtc = now.AddDays(14); // Reset to 14 days from now
-            }
+                inv.ExpiresAtUtc = now.AddDays(14);
 
             var link = _links.GetUriByAction(
                 http,
@@ -108,20 +114,20 @@ public class InvitationService : IInvitationService
                 controller: "Invitations",
                 values: new { token = inv.Token },
                 scheme: scheme
-                // host: host
             );
 
-            var subject = isExpired ? 
-                "Reminder: Your Assessment Invitation Has Been Renewed" : 
-                "Invitation: Student Skills Assessment";
+            var subject = isExpired
+                ? "Reminder: Your Assessment Invitation Has Been Renewed"
+                : "Invitation: Student Skills Assessment";
+
             var safeMsg = System.Net.WebUtility.HtmlEncode(message ??
-                                                           "You've been invited to complete a skills assessment. (you’ll be asked to sign in)");
+                "You’ve been invited to complete a skills assessment. (you’ll be asked to sign in)");
 
             var body = $@"
             <p>Hello,</p>
             <p>{safeMsg}</p>
             <p><strong>Advisor:</strong> {System.Net.WebUtility.HtmlEncode(advisorName)} ({System.Net.WebUtility.HtmlEncode(advisorEmail)})</p>
-            <p>This invitation  expires on <strong>{inv.ExpiresAtUtc:u}</strong>.</p>
+            <p>This invitation expires on <strong>{inv.ExpiresAtUtc:u}</strong>.</p>
             <p><a href=""{link}""
                   style=""display:inline-block;padding:12px 18px;background:#2563eb;color:#fff;text-decoration:none;border-radius:6px;"">
                 Start Your Assessment
@@ -129,33 +135,28 @@ public class InvitationService : IInvitationService
             <p>Or copy and paste this URL into your browser:<br/>
                <a href=""{link}"">{link}</a></p>";
 
-           // await _email.SendAsync(inv.Email, subject, body);
-           // sent++;
-            
             try
             {
-                // Send the email
                 await _email.SendAsync(inv.Email, subject, body);
-            
-                // Update invitation with email sent information
+
                 if (!inv.EmailSent)
                 {
                     inv.EmailSent = true;
                     inv.DateEmailSentAtUtc = now;
                 }
                 inv.LastResentEmailSentAtUtc = DateTime.UtcNow;
-            
+
                 sent++;
             }
             catch (Exception ex)
             {
-                //
+                _logger.LogError(ex, "Failed to send invitation email to {Email}", inv.Email);
             }
         }
+
+        // Single SaveChangesAsync for all updates after the loop
         if (sent > 0)
-        {
             await _db.SaveChangesAsync();
-        }
 
 
         return sent;

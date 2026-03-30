@@ -41,25 +41,39 @@ public class DashboardController : Controller
         // var groups = await _groups.ListAdvisorGroupsAsync(advisorId);
         //var pending = await _assessments.ListPendingForAdvisorAsync(advisorId);
         
-        // Groups
+        // Groups — capped at 100 for the dashboard overview; full list available via Groups page
         IEnumerable<AssessmentGroup> groups = isAdmin
             ? await _db.AssessmentGroups
                 .AsNoTracking()
                 .Where(g => g.IsDeleted != true)
+                .OrderByDescending(g => g.DateAdded)
+                .Take(100)
                 .ToListAsync()
             : await _db.AssessmentGroups
                 .AsNoTracking()
                 .Where(g => g.AdvisorId == user.Id && g.IsDeleted != true)
+                .OrderByDescending(g => g.DateAdded)
+                .Take(100)
                 .ToListAsync();
 
-        // Pending reviews
+        // Pending reviews — capped at 100 for the dashboard overview
+        var pendingStatuses = new[]
+        {
+            AssessmentStatus.Submitted,
+            AssessmentStatus.InterimInProgress,
+            AssessmentStatus.InterimCompleted,
+            AssessmentStatus.InterimSentToStudent,
+            AssessmentStatus.FinalInProgress
+        };
+
         IEnumerable<StudentAssessment> pending = isAdmin
             ? await _db.StudentAssessments
                 .AsNoTracking()
                 .Include(sa => sa.AssessmentGroup)
                 .Include(sa => sa.Student)
-                .Where(sa => sa.IsDeleted != true &&
-                             (sa.Status == AssessmentStatus.Submitted || sa.Status == AssessmentStatus.UnderReview))
+                .Where(sa => sa.IsDeleted != true && pendingStatuses.Contains(sa.Status))
+                .OrderBy(sa => sa.SubmittedAtUtc)
+                .Take(100)
                 .ToListAsync()
             : await _db.StudentAssessments
                 .AsNoTracking()
@@ -67,7 +81,9 @@ public class DashboardController : Controller
                 .Include(sa => sa.Student)
                 .Where(sa => sa.IsDeleted != true &&
                              sa.AssessmentGroup.AdvisorId == user.Id &&
-                             (sa.Status == AssessmentStatus.Submitted || sa.Status == AssessmentStatus.UnderReview))
+                             pendingStatuses.Contains(sa.Status))
+                .OrderBy(sa => sa.SubmittedAtUtc)
+                .Take(100)
                 .ToListAsync();
 
 
@@ -341,9 +357,10 @@ public class DashboardController : Controller
         // Advisors can only manage their own groups
         if (!isAdmin && group.AdvisorId != user!.Id) return Forbid();
 
-        // Generate a fresh GUID token and enable the link
-        group.GroupJoinToken  = Guid.NewGuid().ToString("N"); // compact 32-char token
-        group.JoinLinkEnabled = true;
+        // Generate a fresh GUID token, enable the link, and set a 30-day expiry
+        group.GroupJoinToken      = Guid.NewGuid().ToString("N"); // compact 32-char token
+        group.JoinLinkEnabled     = true;
+        group.JoinLinkExpiresAtUtc = DateTime.UtcNow.AddDays(30);
 
         await _db.SaveChangesAsync();
 

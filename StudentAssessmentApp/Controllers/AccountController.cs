@@ -76,7 +76,7 @@ public class AccountController : Controller
     {
         if (ModelState.IsValid)
         {
-            var result = await SignInManager.PasswordSignInAsync(model.Email, model.Password, model.RememberMe, false);
+            var result = await SignInManager.PasswordSignInAsync(model.Email, model.Password, model.RememberMe, lockoutOnFailure: true);
             if (result.Succeeded)
             {
                 var checkConfirm = await Db.Users.Where(i => i.UserName == model.Email).FirstOrDefaultAsync();
@@ -150,106 +150,71 @@ public class AccountController : Controller
         var authenticateResult = await HttpContext.AuthenticateAsync(GoogleDefaults.AuthenticationScheme);
 
         if (!authenticateResult.Succeeded)
-        return RedirectToAction("Login");
-        
-        var email = authenticateResult.Principal.FindFirst(ClaimTypes.Email)?.Value;
-        var name = authenticateResult.Principal.FindFirst(ClaimTypes.Name)?.Value;
-        var FirstName = authenticateResult.Principal.FindFirst(ClaimTypes.GivenName)?.Value;
-        var Lastname = authenticateResult.Principal.FindFirst(ClaimTypes.Surname)?.Value;
-        var Country = authenticateResult.Principal.FindFirst(ClaimTypes.Country)?.Value;
-        var PhoneNo = authenticateResult.Principal.FindFirst(ClaimTypes.MobilePhone)?.Value;
-        
-        //var info = await SignInManager.GetExternalLoginInfoAsync();
-        var info = new ExternalLoginInfo(authenticateResult.Principal, 
-            GoogleDefaults.AuthenticationScheme, 
-            email, 
-            "Google");
-        if (info == null)
-        {
-            // Handle error scenario
             return RedirectToAction(nameof(Login));
-        }
-        
-        // Sign in the user with this external login provider if the user already has a login.
-        var result = await SignInManager.ExternalLoginSignInAsync(info.LoginProvider, info.ProviderKey, isPersistent: false, bypassTwoFactor: true);
+
+        var email     = authenticateResult.Principal.FindFirst(ClaimTypes.Email)?.Value;
+        var firstName = authenticateResult.Principal.FindFirst(ClaimTypes.GivenName)?.Value;
+        var lastName  = authenticateResult.Principal.FindFirst(ClaimTypes.Surname)?.Value;
+        var country   = authenticateResult.Principal.FindFirst(ClaimTypes.Country)?.Value;
+        var phoneNo   = authenticateResult.Principal.FindFirst(ClaimTypes.MobilePhone)?.Value;
+
+        if (string.IsNullOrWhiteSpace(email))
+            return RedirectToAction(nameof(Login));
+
+        var info = new ExternalLoginInfo(
+            authenticateResult.Principal,
+            GoogleDefaults.AuthenticationScheme,
+            email,
+            "Google");
+
+        // Sign in with existing external login link
+        var result = await SignInManager.ExternalLoginSignInAsync(
+            info.LoginProvider, info.ProviderKey, isPersistent: false, bypassTwoFactor: true);
 
         if (result.Succeeded)
         {
-            // User successfully signed in with their Google account
-            return RedirectToAction("index", "GeneratePaper");
+            var signedInUser = await userManager.FindByEmailAsync(email);
+            return await RedirectByRoleAsync(signedInUser!);
         }
-        else
+
+        // No external login link yet — find or create the local account
+        var user = await userManager.FindByEmailAsync(email);
+
+        if (user == null)
         {
-            
-                // User does not exist in your system, create a new user account or link the Google account
-              //  var email = info.Principal.FindFirstValue(ClaimTypes.Email);
-                var user = await userManager.FindByEmailAsync(email);
-
-                if (user == null)
-                {
-                    // User does not exist, create a new user
-                   // user = new ApplicationUser { UserName = email, Email = email };
-                    user = new ApplicationUser
-                   {
-                       UserName = email, Email = email, FirstName = FirstName, LastName = Lastname,
-                       Country = Country, PhoneNumber = PhoneNo,EmailConfirmed = true,
-                   };
-                    var createUserResult = await userManager.CreateAsync(user);
-                    if (!createUserResult.Succeeded)
-                    {
-                        // Handle user creation failure
-                        return RedirectToAction(nameof(Login));
-                    }
-                    else
-                    {
-                        var addRole = await userManager.AddToRoleAsync(user, "user");
-
-                        ViewData["Email"] = user.Email;
-                    }
-                }
-
-                // Link the Google account to the user account
-                var addLoginResult = await userManager.AddLoginAsync(user, info);
-                if (!addLoginResult.Succeeded)
-                {
-                    // Handle link failure
-                    return RedirectToAction(nameof(Login));
-                }
-
-                // Sign in the user
-                await SignInManager.SignInAsync(user, isPersistent: false);
-                var checkUserDetails = await _context.Users.Where(i => i.Email == email).FirstOrDefaultAsync();
-
-                if (checkUserDetails.Country == null || checkUserDetails.PhoneNumber == null)
-                {
-                    ViewData["Email"] = email;
-                    return RedirectToAction("CompleteFromGoogle", "GeneratePaper",new{Email=email});
-
-                }
-                return RedirectToAction("index", "GeneratePaper");
-            
-            
-            
-            // If the user does not have an account, then you may create one here and then sign them in
-          //  var email = info.Principal.FindFirstValue(ClaimTypes.Email);
-         /*   var user = new ApplicationUser {   UserName = email, Email = email, FirstName = FirstName, LastName = Lastname,
-                Country = Country, PhoneNumber = PhoneNo, EmailConfirmed = true,
-                IsConfirmed = true,
-            };
-            var createUserResult = await userManager.CreateAsync(user,"hdsfjdsfbdsfsdbksdjdfg67885564");
-            if (createUserResult.Succeeded)
+            user = new ApplicationUser
             {
-                var addRole = await userManager.AddToRoleAsync(user, "user");
-                await userManager.AddLoginAsync(user, info);
-                await SignInManager.SignInAsync(user, isPersistent: false);
-                return RedirectToAction("index", "GeneratePaper");
-            }*/
+                UserName       = email,
+                Email          = email,
+                FirstName      = firstName,
+                LastName       = lastName,
+                Country        = country,
+                PhoneNumber    = phoneNo,
+                EmailConfirmed = true,
+            };
+            var createResult = await userManager.CreateAsync(user);
+            if (!createResult.Succeeded)
+                return RedirectToAction(nameof(Login));
+
+            // Default new Google users to Student role
+            await userManager.AddToRoleAsync(user, "Student");
         }
-        
 
-        // Now sign in the user with your application logic
+        // Link the Google login to the local account
+        var addLoginResult = await userManager.AddLoginAsync(user, info);
+        if (!addLoginResult.Succeeded)
+            return RedirectToAction(nameof(Login));
 
-        return RedirectToAction("Index", "GeneratePaper");
+        await SignInManager.SignInAsync(user, isPersistent: false);
+        return await RedirectByRoleAsync(user);
+    }
+
+    private async Task<IActionResult> RedirectByRoleAsync(ApplicationUser user)
+    {
+        var roles = await userManager.GetRolesAsync(user);
+        return roles.Contains("Student")
+            ? RedirectToAction("Index",  "StudentDashboard")
+            : RedirectToAction("Step1",  "AdvisorWizard");
     }
 
     public async Task<IActionResult> Logout()
