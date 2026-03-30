@@ -1,0 +1,21 @@
+# Build folders
+bin/
+obj/
+
+# Rider / VS
+.idea/
+.vs/
+
+# User files
+*.user
+*.suo
+*.DotSettings.user
+
+# Logs
+*.log
+
+# Mac files
+.DS_Store
+
+# Optional (be careful)
+wwwroot/
