@@ -1,0 +1,413 @@
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@model StudentAssessmentApp.ViewModels.DashboardVm
+
+@{
+    ViewData["Title"] = "Advisor Dashboard";
+    Layout = "_BackendLayout";
+}
+
+<div class="page-header">
+    <h1 class="page-title">Advisor Dashboard</h1>
+    <div class="page-breadcrumb">
+        <span class="breadcrumb-item">
+            <a asp-controller="Dashboard" asp-action="Index">Dashboard</a>
+        </span>
+        <i class="fas fa-chevron-right"></i>
+        <span class="breadcrumb-item active">Overview</span>
+    </div>
+</div>
+
+<!-- Welcome Banner -->
+<div class="welcome-banner mb-4">
+    <div class="row align-items-center">
+        <div class="col-md-8">
+            <h2>Welcome back, @User.Identity.Name!</h2>
+            <p class="mb-md-0">Manage your assessment groups and review student submissions.</p>
+        </div>
+        <div class="col-md-4 text-md-end">
+            <a asp-controller="AdvisorWizard" asp-action="Step1" class="btn btn-light btn-lg">
+                <i class="fas fa-plus-circle me-2"></i>New Assessment
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- Stats Cards -->
+<div class="row mb-4">
+    <div class="col-md-4">
+        <div class="stat-card bg-primary">
+            <div class="stat-icon">
+                <i class="fas fa-users"></i>
+            </div>
+            <div class="stat-details">
+                <span class="stat-label">Total Groups</span>
+                <span class="stat-value">@Model.TotalGroups</span>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <div class="stat-card bg-warning">
+            <div class="stat-icon">
+                <i class="fas fa-hourglass-half"></i>
+            </div>
+            <div class="stat-details">
+                <span class="stat-label">Pending Reviews</span>
+                <span class="stat-value">@Model.TotalPending</span>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <div class="stat-card bg-success">
+            <div class="stat-icon">
+                <i class="fas fa-check-circle"></i>
+            </div>
+            <div class="stat-details">
+                <span class="stat-label">Completed</span>
+                <span class="stat-value">@(Model.TotalGroups - Model.TotalPending)</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <!-- Recent Groups -->
+    <div class="col-lg-6 mb-4">
+        <div class="card h-100">
+            <div class="card-header">
+                <div class="d-flex align-items-center justify-content-between">
+                    <div>
+                        <i class="fas fa-layer-group me-2 text-primary"></i>
+                        <h5 class="mb-0">Recent Groups</h5>
+                    </div>
+                    <span class="badge bg-primary">@Model.TotalGroups Total</span>
+                </div>
+            </div>
+            
+            <div class="card-body p-0">
+                @if (!Model.GroupsTop.Any())
+                {
+                    <div class="empty-state p-5 text-center">
+                        <i class="fas fa-folder-open fa-4x text-muted mb-3"></i>
+                        <h6 class="text-muted">No groups created yet</h6>
+                        <p class="small text-muted mb-3">Start by creating your first assessment group.</p>
+                        <a asp-controller="AdvisorWizard" asp-action="Step1" class="btn btn-primary btn-sm">
+                            <i class="fas fa-plus-circle me-2"></i>Create Group
+                        </a>
+                    </div>
+                }
+                else
+                {
+                    <div class="list-group list-group-flush">
+                        @foreach (var group in Model.GroupsTop)
+                        {
+                            var skillsCount = Model.SkillsCountByGroupId.TryGetValue(group.Id, out var c) ? c : 0;
+
+                            <div class="list-group-item d-flex justify-content-between align-items-center">
+                                <div>
+                                    <h6 class="mb-1">@group.Name</h6>
+                                    <small class="text-muted">
+                                        <i class="fas fa-calendar-alt me-1"></i>@group.DateAdded?.ToString("MMM dd, yyyy")
+                                        <span class="mx-2">•</span>
+                                        <i class="fas fa-tag me-1"></i>@group.Skills.Count skillsCount skills
+                                    </small>
+                                </div>
+                                <div class="btn-group">
+                                    <a asp-action="GroupDetail" asp-controller="Dashboard" asp-route-id="@group.Id"
+                                       class="btn btn-sm btn-outline-primary" data-bs-toggle="tooltip" title="Group detail & join link">
+                                        <i class="fas fa-gear"></i>
+                                    </a>
+                                    <a asp-controller="AdvisorWizard" asp-action="Step2_Skills" asp-route-id="@group.Id"
+                                       class="btn btn-sm btn-outline-primary" data-bs-toggle="tooltip" title="Edit Skills">
+                                        <i class="fas fa-edit"></i>
+                                    </a>
+                                    <a asp-controller="Reviews" asp-action="ByGroup" asp-route-groupId="@group.Id"
+                                       class="btn btn-sm btn-outline-info" data-bs-toggle="tooltip" title="View Reviews">
+                                        <i class="fas fa-clipboard-list"></i>
+                                    </a>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+            
+            <div class="card-footer">
+                <div class="d-flex justify-content-between">
+                    <a asp-controller="AdvisorWizard" asp-action="Step1" class="btn btn-success btn-sm">
+                        <i class="fas fa-plus-circle me-2"></i>New Group
+                    </a>
+                    <a asp-controller="Dashboard" asp-action="Groups" class="btn btn-outline-primary btn-sm">
+                        View All <i class="fas fa-arrow-right ms-2"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Pending Reviews -->
+    <div class="col-lg-6 mb-4">
+        <div class="card h-100">
+            <div class="card-header">
+                <div class="d-flex align-items-center justify-content-between">
+                    <div>
+                        <i class="fas fa-clock me-2 text-warning"></i>
+                        <h5 class="mb-0">Pending Reviews</h5>
+                    </div>
+                    <span class="badge bg-warning">@Model.TotalPending Pending</span>
+                </div>
+            </div>
+            
+            <div class="card-body p-0">
+                @if (!Model.PendingTop.Any())
+                {
+                    <div class="empty-state p-5 text-center">
+                        <i class="fas fa-check-circle fa-4x text-success mb-3"></i>
+                        <h6 class="text-muted">All caught up!</h6>
+                        <p class="small text-muted">No pending reviews at this time.</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="list-group list-group-flush">
+                        @foreach (var review in Model.PendingTop)
+                        {
+                            <div class="list-group-item d-flex justify-content-between align-items-center">
+                                <div>
+                                    <h6 class="mb-1">@review.Student?.FirstName @review.Student?.LastName</h6>
+                                    <small class="text-muted">
+                                        <i class="fas fa-users me-1"></i>@review.AssessmentGroup?.Name
+                                        <span class="mx-2">•</span>
+                                        <i class="fas fa-clock me-1"></i>Pending
+                                    </small>
+                                </div>
+                                <a asp-controller="Reviews" asp-action="Review" asp-route-id="@review.Id" 
+                                   class="btn btn-sm btn-success">
+                                    <i class="fas fa-check-circle me-1"></i>Review
+                                </a>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+            
+            <div class="card-footer">
+                <a asp-controller="Reviews" asp-action="AllPending" class="btn btn-outline-warning btn-sm w-100">
+                    View All Pending Reviews <i class="fas fa-arrow-right ms-2"></i>
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Quick Actions -->
+<div class="row">
+    <div class="col-12">
+        <div class="quick-actions-card">
+            <h6 class="mb-3"><i class="fas fa-bolt me-2 text-warning"></i>Quick Actions</h6>
+            <div class="d-flex flex-wrap gap-2">
+                <a asp-controller="AdvisorWizard" asp-action="Step1" class="action-chip">
+                    <i class="fas fa-plus-circle"></i>
+                    <span>New Assessment</span>
+                </a>
+                <a asp-controller="Dashboard" asp-action="Groups" class="action-chip">
+                    <i class="fas fa-layer-group"></i>
+                    <span>Manage Groups</span>
+                </a>
+                <a asp-controller="Dashboard" asp-action="ArchivedGroups" class="action-chip">
+                    <i class="fas fa-archive"></i>
+                    <span>Archived Groups</span>
+                </a>
+                <a asp-controller="Reviews" asp-action="AllReviews" class="action-chip">
+                    <i class="fas fa-clipboard-list"></i>
+                    <span>All Reviews</span>
+                </a>
+                <a asp-controller="Account" asp-action="Profile" class="action-chip">
+                    <i class="fas fa-user-circle"></i>
+                    <span>My Profile</span>
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    /* Welcome Banner */
+    .welcome-banner {
+        background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
+        border-radius: 20px;
+        padding: 2rem;
+        color: white;
+        box-shadow: 0 10px 30px rgba(37, 99, 235, 0.3);
+    }
+
+    .welcome-banner .btn-light {
+        background: white;
+        border: none;
+        color: var(--primary);
+        padding: 0.75rem 2rem;
+        border-radius: 12px;
+        font-weight: 600;
+        transition: all 0.3s ease;
+    }
+
+    .welcome-banner .btn-light:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+    }
+
+    /* Stat Cards */
+    .stat-card {
+        border-radius: 16px;
+        padding: 1.5rem;
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        color: white;
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+        transition: all 0.3s ease;
+        height: 100%;
+    }
+
+    .stat-card:hover {
+        transform: translateY(-5px);
+        box-shadow: 0 15px 35px rgba(0, 0, 0, 0.15);
+    }
+
+    .stat-card.bg-primary {
+        background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+    }
+
+    .stat-card.bg-warning {
+        background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+    }
+
+    .stat-card.bg-success {
+        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    }
+
+    .stat-icon {
+        width: 60px;
+        height: 60px;
+        background: rgba(255, 255, 255, 0.2);
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 2rem;
+    }
+
+    .stat-details {
+        flex: 1;
+    }
+
+    .stat-label {
+        font-size: 0.85rem;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        opacity: 0.9;
+        display: block;
+        margin-bottom: 0.25rem;
+    }
+
+    .stat-value {
+        font-size: 2rem;
+        font-weight: 700;
+        line-height: 1.2;
+        display: block;
+    }
+
+    /* List Group Items */
+    .list-group-item {
+        border: none;
+        border-bottom: 1px solid var(--gray-200);
+        padding: 1rem 1.25rem;
+        transition: all 0.2s ease;
+    }
+
+    .list-group-item:last-child {
+        border-bottom: none;
+    }
+
+    .list-group-item:hover {
+        background: var(--gray-50);
+    }
+
+    .btn-group .btn {
+        width: 36px;
+        height: 36px;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 8px;
+        margin-left: 0.25rem;
+    }
+
+    /* Quick Actions Card */
+    .quick-actions-card {
+        background: white;
+        border-radius: 16px;
+        padding: 1.5rem;
+        box-shadow: var(--shadow);
+        border: 1px solid var(--gray-200);
+    }
+
+    .action-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.5rem 1.25rem;
+        background: var(--gray-100);
+        border-radius: 40px;
+        color: var(--gray-700);
+        text-decoration: none;
+        font-size: 0.9rem;
+        transition: all 0.2s ease;
+        border: 1px solid transparent;
+    }
+
+    .action-chip:hover {
+        background: var(--primary-soft);
+        color: var(--primary);
+        transform: translateY(-2px);
+        border-color: var(--primary);
+    }
+
+    .action-chip i {
+        font-size: 1rem;
+    }
+
+    /* Empty State */
+    .empty-state {
+        background: var(--gray-50);
+    }
+
+    /* Responsive */
+    @@media (max-width: 768px) {
+        .welcome-banner {
+            padding: 1.5rem;
+            text-align: center;
+        }
+        
+        .welcome-banner .text-md-end {
+            text-align: center !important;
+            margin-top: 1rem;
+        }
+        
+        .stat-card {
+            padding: 1rem;
+        }
+        
+        .stat-icon {
+            width: 50px;
+            height: 50px;
+            font-size: 1.5rem;
+        }
+        
+        .stat-value {
+            font-size: 1.5rem;
+        }
+    }
+</style>

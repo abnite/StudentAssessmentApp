@@ -1,0 +1,261 @@
+@using StudentAssessmentApp.Models
+@model StudentAssessmentApp.ViewModels.GroupReviewsListVm
+
+@{
+    ViewData["Title"] = "Reviews — " + Model.GroupName;
+    Layout = "_BackendLayout";
+
+    List<int> PagesToShow(int current, int total) {
+        var set = new SortedSet<int>();
+        for (int i = 1; i <= Math.Min(5, total); i++) set.Add(i);
+        for (int i = Math.Max(1, current - 1); i <= Math.Min(total, current + 1); i++) set.Add(i);
+        for (int i = Math.Max(1, total - 3 + 1); i <= total; i++) set.Add(i);
+        return set.ToList();
+    }
+    var pageList = PagesToShow(Model.PageIndex, Model.TotalPages);
+
+    // Statuses where an interim review can still be started or edited
+    var interimEligible = new[] {
+        "Submitted", "InterimInProgress", "InterimCompleted", "InterimSentToStudent"
+    };
+
+    // Statuses where a final review can be started or edited
+    var finalEligible = new[] {
+        "Submitted", "InterimInProgress", "InterimCompleted", "InterimSentToStudent",
+        "FinalInProgress", "Completed"
+    };
+}
+
+<section class="content">
+    <div class="container-fluid">
+
+        <!-- Header -->
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h2 class="mb-0">@Model.GroupName</h2>
+                <div class="text-muted small">
+                    @Model.TotalItems student@(Model.TotalItems != 1 ? "s" : "") &nbsp;·&nbsp;
+                    page @Model.PageIndex of @Model.TotalPages
+                </div>
+            </div>
+            <div class="btn-group">
+                <a asp-action="ByGroup"          asp-route-groupId="@Model.GroupId"
+                   class="btn btn-outline-primary btn-sm @(!Model.IsCompletedPage ? "active" : "")">
+                    All
+                </a>
+                <a asp-action="CompletedByGroup" asp-route-groupId="@Model.GroupId"
+                   class="btn btn-outline-success btn-sm @(Model.IsCompletedPage ? "active" : "")">
+                    Final Completed
+                </a>
+            </div>
+        </div>
+
+        <!-- Legend -->
+        <div class="d-flex flex-wrap gap-2 mb-3 align-items-center">
+            <small class="text-muted me-1">Status:</small>
+            <span class="legend-pill pill-submitted">Submitted</span>
+            <span class="legend-pill pill-interim">Interim in progress</span>
+            <span class="legend-pill pill-interim-sent">Interim sent</span>
+            <span class="legend-pill pill-final">Final in progress</span>
+            <span class="legend-pill pill-completed">Completed</span>
+            <span class="legend-pill pill-released">Results released</span>
+        </div>
+
+        <div class="card shadow-sm">
+            <div class="card-body p-0">
+                @if (!Model.Rows.Any())
+                {
+                    <div class="empty-state p-5 text-center">
+                        <i class="fas fa-users fa-3x text-muted mb-3"></i>
+                        <p class="text-muted mb-0">No assessments found for this group.</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th style="min-width:160px">Student</th>
+                                    <th class="d-none d-md-table-cell">Email</th>
+                                    <th>Status</th>
+                                    <th class="d-none d-lg-table-cell">Submitted</th>
+                                    <th class="text-center" style="min-width:240px">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                            @foreach (var r in Model.Rows)
+                            {
+                                <tr class="@(r.Status == "FinalSentToStudent" ? "row-released" : "")">
+
+                                    <!-- Student name -->
+                                    <td>
+                                        <strong>@(string.IsNullOrWhiteSpace(r.StudentName) ? "Student" : r.StudentName)</strong>
+                                        @if (r.HasInterimResults)
+                                        {
+                                            <br/>
+                                            <small class="text-info">
+                                                <i class="fas fa-hourglass-half me-1"></i>Interim done
+                                            </small>
+                                        }
+                                    </td>
+
+                                    <!-- Email -->
+                                    <td class="d-none d-md-table-cell text-muted small">@r.StudentEmail</td>
+
+                                    <!-- Status badge -->
+                                    <td>
+                                        @{
+                                            var (pillClass, pillLabel) = r.Status switch {
+                                                "Submitted"            => ("pill-submitted",    "Submitted"),
+                                                "InterimInProgress"    => ("pill-interim",      "Interim started"),
+                                                "InterimCompleted"     => ("pill-interim",      "Interim ready"),
+                                                "InterimSentToStudent" => ("pill-interim-sent", "Interim sent"),
+                                                "FinalInProgress"      => ("pill-final",        "Final in progress"),
+                                                "Completed"            => ("pill-completed",    "Completed"),
+                                                "FinalSentToStudent"   => ("pill-released",     "Results released"),
+                                                _                      => ("pill-draft",        r.Status)
+                                            };
+                                        }
+                                        <span class="status-pill @pillClass">@pillLabel</span>
+                                    </td>
+
+                                    <!-- Submitted date -->
+                                    <td class="d-none d-lg-table-cell text-muted small">
+                                        @r.SubmittedAtUtc?.ToString("MMM dd, yyyy")
+                                    </td>
+
+                                    <!-- Action buttons -->
+                                    <td class="text-end">
+                                        <div class="d-flex gap-2 justify-content-end flex-wrap">
+
+                                            @* Interim Review button — shown when status allows it
+                                               and NOT once the final review has started *@
+                                            @if (interimEligible.Contains(r.Status))
+                                            {
+                                                <a class="btn btn-sm @(r.HasInterimResults ? "btn-outline-info" : "btn-info")"
+                                                   asp-controller="Reviews"
+                                                   asp-action="InterimReview"
+                                                   asp-route-id="@r.AssessmentId"
+                                                   title="@(r.HasInterimResults ? "Edit interim review" : "Start interim review")">
+                                                    <i class="fas fa-hourglass-half me-1"></i>
+                                                    @(r.HasInterimResults ? "Edit Interim" : "Interim")
+                                                </a>
+                                            }
+
+                                            @* Final Review button — shown for everything except Draft *@
+                                            @if (finalEligible.Contains(r.Status))
+                                            {
+                                                <a class="btn btn-sm @(r.HasFeedback ? "btn-outline-success" : "btn-success")"
+                                                   asp-controller="Reviews"
+                                                   asp-action="Review"
+                                                   asp-route-id="@r.AssessmentId"
+                                                   title="@(r.HasFeedback ? "Edit final review" : "Start final review")">
+                                                    <i class="fas fa-star me-1"></i>
+                                                    @(r.HasFeedback ? "Edit Final" : "Final Review")
+                                                </a>
+                                            }
+
+                                            @* View released results (student-facing read-only) *@
+                                            @if (r.Status == "FinalSentToStudent")
+                                            {
+                                                <a class="btn btn-sm btn-outline-secondary"
+                                                   asp-controller="Reviews"
+                                                   asp-action="ReadOnly"
+                                                   asp-route-id="@r.AssessmentId"
+                                                   title="View results as student sees them">
+                                                    <i class="fas fa-eye me-1"></i>Preview
+                                                </a>
+                                            }
+
+                                            @* Draft / no action *@
+                                            @if (r.Status == "Draft" || r.Status == "0")
+                                            {
+                                                <span class="text-muted small fst-italic">
+                                                    <i class="fas fa-clock me-1"></i>Awaiting submission
+                                                </span>
+                                            }
+
+                                        </div>
+                                    </td>
+
+                                </tr>
+                            }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Pagination -->
+                    @if (Model.TotalPages > 1)
+                    {
+                        <nav aria-label="Pagination" class="p-3">
+                            <ul class="pagination justify-content-center mb-0">
+                                <li class="page-item @(Model.PageIndex <= 1 ? "disabled" : null)">
+                                    <a class="page-link"
+                                       asp-route-groupId="@Model.GroupId"
+                                       asp-route-page="@(Model.PageIndex - 1)"
+                                       aria-label="Previous">&laquo;</a>
+                                </li>
+                                @{
+                                    int prev = 0;
+                                    foreach (var p in pageList)
+                                    {
+                                        if (prev > 0 && p != prev + 1)
+                                        {
+                                            <li class="page-item disabled"><span class="page-link">…</span></li>
+                                        }
+                                        <li class="page-item @(p == Model.PageIndex ? "active" : null)">
+                                            <a class="page-link"
+                                               asp-route-groupId="@Model.GroupId"
+                                               asp-route-page="@p">@p</a>
+                                        </li>
+                                        prev = p;
+                                    }
+                                }
+                                <li class="page-item @(Model.PageIndex >= Model.TotalPages ? "disabled" : null)">
+                                    <a class="page-link"
+                                       asp-route-groupId="@Model.GroupId"
+                                       asp-route-page="@(Model.PageIndex + 1)"
+                                       aria-label="Next">&raquo;</a>
+                                </li>
+                            </ul>
+                        </nav>
+                    }
+                }
+            </div>
+        </div>
+
+    </div>
+</section>
+
+@section Styles {
+<style>
+    /* Status pills */
+    .status-pill, .legend-pill {
+        display: inline-block;
+        padding: .25rem .7rem;
+        border-radius: 40px;
+        font-size: .75rem;
+        font-weight: 500;
+        white-space: nowrap;
+    }
+
+    .pill-draft         { background: #f1f0e8; color: #5f5e5a; }
+    .pill-submitted     { background: #faeeda; color: #633806; }
+    .pill-interim       { background: #e1f5ee; color: #085041; }
+    .pill-interim-sent  { background: #9fe1cb; color: #04342c; }
+    .pill-final         { background: #e6f1fb; color: #0c447c; }
+    .pill-completed     { background: #c0dd97; color: #173404; }
+    .pill-released      { background: #639922; color: #fff; }
+
+    /* Row highlight for released results */
+    .row-released td { background: #f4fced !important; }
+
+    /* Table tweaks */
+    .table > tbody > tr > td { vertical-align: middle; }
+    .pagination .page-link { min-width: 2.25rem; text-align: center; }
+
+    /* Legend */
+    .legend-pill { cursor: default; }
+</style>
+}

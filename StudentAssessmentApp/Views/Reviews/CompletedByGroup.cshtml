@@ -1,0 +1,97 @@
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@model StudentAssessmentApp.ViewModels.GroupReviewsListVm
+@{
+    ViewData["Title"] = "Completed — " + Model.GroupName;
+    Layout = "_BackendLayout";
+
+    List<int> PagesToShow(int current, int total) {
+        var set = new SortedSet<int>();
+        for (int i=1;i<=Math.Min(5,total);i++) set.Add(i);
+        for (int i=Math.Max(1,current-1); i<=Math.Min(total,current+1); i++) set.Add(i);
+        for (int i=Math.Max(1,total-3+1); i<=total; i++) set.Add(i);
+        return set.ToList();
+    }
+    var pageList = PagesToShow(Model.PageIndex, Model.TotalPages);
+}
+
+<section class="content">
+    <div class="container-fluid">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h2 class="mb-0">Completed — @Model.GroupName</h2>
+                <div class="text-muted small">@Model.TotalItems items • page @Model.PageIndex of @Model.TotalPages</div>
+            </div>
+            <div class="btn-group">
+                <a asp-action="ByGroup" asp-route-groupId="@Model.GroupId" class="btn btn-outline-primary btn-sm">All</a>
+                <a asp-action="CompletedByGroup" asp-route-groupId="@Model.GroupId" class="btn btn-success btn-sm">Completed</a>
+            </div>
+        </div>
+
+        <div class="card shadow-lg">
+            <div class="card-body">
+                @if (!Model.Rows.Any())
+                {
+                    <p class="text-muted">No completed assessments for this group.</p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table align-middle">
+                            <thead class="table-light">
+                            <tr>
+                                <th>Student</th>
+                                <th class="d-none d-md-table-cell">Email</th>
+                                <th>Completed</th>
+                                <th class="text-end">Action</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            @foreach (var r in Model.Rows)
+                            {
+                                <tr>
+                                    <td><strong>@(string.IsNullOrWhiteSpace(r.StudentName) ? "Student" : r.StudentName)</strong></td>
+                                    <td class="d-none d-md-table-cell">@r.StudentEmail</td>
+                                    <td>@r.CompletedAtUtc?.ToString("MMM dd, yyyy 'UTC'")</td>
+                                    <td class="text-end">
+                                        <a class="btn btn-sm btn-outline-primary"
+                                           asp-action="ReadOnly" asp-route-id="@r.AssessmentId">
+                                            View Feedback
+                                        </a>
+                                    </td>
+                                </tr>
+                            }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Pagination -->
+                    <nav aria-label="Pagination" class="mt-3">
+                        <ul class="pagination justify-content-center">
+                            <li class="page-item @(Model.PageIndex<=1?"disabled":null)">
+                                <a class="page-link" asp-route-groupId="@Model.GroupId" asp-route-page="@(Model.PageIndex-1)" aria-label="Previous">&laquo;</a>
+                            </li>
+                            @{
+                                int prev = 0;
+                                foreach (var p in pageList) {
+                                    if (prev>0 && p!=prev+1) { <li class="page-item disabled"><span class="page-link">…</span></li>; }
+                                    <li class="page-item @(p==Model.PageIndex?"active":null)">
+                                        <a class="page-link" asp-route-groupId="@Model.GroupId" asp-route-page="@p">@p</a>
+                                    </li>
+                                    prev = p;
+                                }
+                            }
+                            <li class="page-item @(Model.PageIndex>=Model.TotalPages?"disabled":null)">
+                                <a class="page-link" asp-route-groupId="@Model.GroupId" asp-route-page="@(Model.PageIndex+1)" aria-label="Next">&raquo;</a>
+                            </li>
+                        </ul>
+                    </nav>
+                }
+            </div>
+        </div>
+        
+    </div>
+</section>
+
+@section Styles{
+    <style>.pagination .page-link{min-width:2.25rem;text-align:center}</style>
+}

@@ -1,0 +1,766 @@
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@model StudentAssessmentApp.ViewModels.StudentDashboardVm
+
+@{
+    ViewData["Title"] = "Student Dashboard";
+    Layout = "_BackendLayout";
+}
+
+<div class="page-header">
+    <h1 class="page-title">Welcome, @Model.StudentName</h1>
+    <div class="page-breadcrumb">
+        <span class="breadcrumb-item">
+            <a asp-controller="StudentDashboard" asp-action="Index">Dashboard</a>
+        </span>
+        <i class="fas fa-chevron-right"></i>
+        <span class="breadcrumb-item active">Overview</span>
+    </div>
+</div>
+
+<!-- Welcome Banner -->
+<div class="welcome-banner mb-4">
+    <div class="row align-items-center">
+        <div class="col-md-8">
+            <h2>Your Assessment Journey</h2>
+            <p class="mb-md-0">Track your progress, complete assessments, and review advisor feedback.</p>
+        </div>
+        <div class="col-md-4 text-md-end">
+            <div class="student-stats">
+                <div class="stat-pill">
+                    <i class="fas fa-star text-warning"></i>
+                    <span>Level @(Model.CompletedCount + Model.SubmittedCount + Model.DraftCount)</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Pending Invitations Alert -->
+@if (Model.PendingInvitations?.Any() == true)
+{
+    <div class="invitations-alert mb-4 animate__animated animate__fadeIn">
+        <div class="alert-header">
+            <div class="d-flex align-items-center">
+                <div class="alert-icon">
+                    <i class="fas fa-envelope-open-text"></i>
+                </div>
+                <div>
+                    <h5 class="mb-1">You have @Model.PendingInvitations.Count pending invitation@(Model.PendingInvitations.Count > 1 ? "s" : "")</h5>
+                    <p class="mb-0 text-white-50">Click Accept to start your assessment</p>
+                </div>
+            </div>
+        </div>
+        <div class="alert-body">
+            @foreach (var inv in Model.PendingInvitations)
+            {
+                <div class="invitation-item">
+                    <div class="invitation-info">
+                        <strong>@inv.GroupName</strong>
+                        <small class="text-muted">
+                            <i class="fas fa-clock me-1"></i>Expires @inv.ExpiresAtUtc.ToString("MMM dd, yyyy")
+                        </small>
+                    </div>
+                    <a class="btn btn-light btn-sm" asp-controller="Invitations" asp-action="Accept" asp-route-token="@inv.Token">
+                        <i class="fas fa-check-circle me-1"></i>Accept
+                    </a>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+<!-- Stats Cards -->
+<div class="row mb-4">
+    <div class="col-md-4">
+        <div class="stat-card bg-info">
+            <div class="stat-icon">
+                <i class="fas fa-pencil-alt"></i>
+            </div>
+            <div class="stat-details">
+                <span class="stat-label">In Progress</span>
+                <span class="stat-value">@Model.DraftCount</span>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <div class="stat-card bg-warning">
+            <div class="stat-icon">
+                <i class="fas fa-clock"></i>
+            </div>
+            <div class="stat-details">
+                <span class="stat-label">Under Review</span>
+                <span class="stat-value">@Model.SubmittedCount</span>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <div class="stat-card bg-success">
+            <div class="stat-icon">
+                <i class="fas fa-check-circle"></i>
+            </div>
+            <div class="stat-details">
+                <span class="stat-label">Completed</span>
+                <span class="stat-value">@Model.CompletedCount</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <!-- Continue Assessments -->
+    <div class="col-lg-6 mb-4">
+        <div class="card h-100">
+            <div class="card-header">
+                <div class="d-flex align-items-center justify-content-between">
+                    <div>
+                        <i class="fas fa-pen me-2 text-primary"></i>
+                        <h5 class="mb-0">Continue Your Assessments</h5>
+                    </div>
+                    <span class="badge bg-primary">@Model.DraftCount</span>
+                </div>
+            </div>
+            
+            <div class="card-body p-0">
+                @if (!Model.Drafts.Any())
+                {
+                    <div class="empty-state-mini p-4 text-center">
+                        <i class="fas fa-file-alt fa-3x text-muted mb-2"></i>
+                        <p class="text-muted mb-0">No drafts in progress</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="list-group list-group-flush">
+                        @foreach (var draft in Model.Drafts)
+                        {
+                            <div class="list-group-item">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <h6 class="mb-1">@draft.GroupName</h6>
+                                        <small class="text-muted">
+                                            <i class="fas fa-user-tie me-1"></i>@draft.AdvisorName
+                                        </small>
+                                    </div>
+                                    <a asp-controller="StudentAssessments" asp-action="Assess" asp-route-groupId="@draft.GroupId" 
+                                       class="btn btn-sm btn-primary">
+                                        <i class="fas fa-arrow-right me-1"></i>Continue
+                                    </a>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                    @if (Model.DraftHidden > 0)
+                    {
+                        <div class="list-group-item text-center py-2">
+                            <a asp-action="MyAssessments" asp-route-status="draft"
+                               class="text-primary small fw-semibold">
+                                <i class="fas fa-plus-circle me-1"></i>
+                                @Model.DraftHidden more — View All
+                            </a>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+
+    <!-- Under Review — shows status label + interim alert if available -->
+    <div class="col-lg-6 mb-4">
+        <div class="card h-100">
+            <div class="card-header">
+                <div class="d-flex align-items-center justify-content-between">
+                    <div>
+                        <i class="fas fa-clock me-2 text-warning"></i>
+                        <h5 class="mb-0">Under Review</h5>
+                    </div>
+                    <span class="badge bg-warning">@Model.SubmittedCount</span>
+                </div>
+            </div>
+            <div class="card-body p-0">
+                @if (!Model.UnderReview.Any())
+                {
+                    <div class="empty-state-mini p-4 text-center">
+                        <i class="fas fa-check-circle fa-3x text-success mb-2"></i>
+                        <p class="text-muted mb-0">Nothing under review</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="list-group list-group-flush">
+                        @foreach (var review in Model.UnderReview)
+                        {
+                            <div class="list-group-item">
+                                <div class="d-flex justify-content-between align-items-start">
+                                    <div class="flex-grow-1">
+                                        <h6 class="mb-1">@review.GroupName</h6>
+                                        <small class="text-muted d-block mb-1">
+                                            <i class="fas fa-calendar-alt me-1"></i>
+                                            Submitted @review.SubmittedAtUtc?.ToString("MMM dd")
+                                            &nbsp;&middot;&nbsp;
+                                            <i class="fas fa-user-tie me-1"></i>@review.AdvisorName
+                                        </small>
+                                        <span class="badge review-status-badge">@review.StatusLabel</span>
+                                        @if (review.Status == StudentAssessmentApp.Models.AssessmentStatus.Completed)
+                                        {
+                                            <div class="release-pending-notice mt-1">
+                                                <i class="fas fa-lock me-1"></i>
+                                                Your advisor has completed the review. Results will be visible once released.
+                                            </div>
+                                        }
+                                        @if (review.InterimReleasedToStudent)
+                                        {
+                                            <div class="interim-notice mt-2">
+                                                <i class="fas fa-hourglass-half text-info me-1"></i>
+                                                <strong>Interim results available</strong>
+                                                <span class="text-muted ms-1">&mdash;
+                                                    @review.InterimScoredSkills scored
+                                                    &middot; sent @review.InterimSentAtUtc?.ToString("MMM d")
+                                                </span>
+                                            </div>
+                                        }
+                                        @if (review.ProgressNoteCount > 0)
+                                        {
+                                            <div class="mt-1">
+                                                <small class="text-warning">
+                                                    <i class="fas fa-sticky-note me-1"></i>
+                                                    @review.ProgressNoteCount progress note(s)
+                                                </small>
+                                            </div>
+                                        }
+                                    </div>
+                                    <div class="ms-2 text-end flex-shrink-0">
+                                        @if (review.InterimReleasedToStudent)
+                                        {
+                                            <a asp-controller="Reviews" asp-action="ReadOnly"
+                                               asp-route-id="@review.AssessmentId"
+                                               class="btn btn-sm btn-outline-info mb-1 d-block">
+                                                <i class="fas fa-eye me-1"></i>View Interim
+                                            </a>
+                                        }
+                                        <button type="button" class="btn btn-sm btn-outline-warning d-block"
+                                                onclick="showNoteModal('@review.AssessmentId', '@review.GroupName')">
+                                            <i class="fas fa-plus me-1"></i>Add Note
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                    @if (Model.UnderReviewHidden > 0)
+                    {
+                        <div class="list-group-item text-center py-2">
+                            <a asp-action="MyAssessments" asp-route-status="underreview"
+                               class="text-warning small fw-semibold">
+                                <i class="fas fa-plus-circle me-1"></i>
+                                @Model.UnderReviewHidden more — View All
+                            </a>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+
+    <!-- Final Results — only shown after advisor releases (#3 fix) -->
+    <div class="col-lg-6 mb-4">
+        <div class="card h-100">
+            <div class="card-header">
+                <div class="d-flex align-items-center justify-content-between">
+                    <div>
+                        <i class="fas fa-check-circle me-2 text-success"></i>
+                        <h5 class="mb-0">Final Results</h5>
+                    </div>
+                    <span class="badge bg-success">@Model.CompletedCount</span>
+                </div>
+            </div>
+            <div class="card-body p-0">
+                @if (!Model.Completed.Any())
+                {
+                    <div class="empty-state-mini p-4 text-center">
+                        <i class="fas fa-flag-checkered fa-3x text-muted mb-2"></i>
+                        <p class="text-muted mb-0">No released results yet</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="list-group list-group-flush">
+                        @foreach (var completed in Model.Completed)
+                        {
+                            <div class="list-group-item">
+                                <div class="d-flex justify-content-between align-items-start">
+                                    <div>
+                                        <h6 class="mb-1">@completed.GroupName</h6>
+                                        <small class="text-muted">
+                                            <i class="fas fa-user-tie me-1"></i>@completed.AdvisorName
+                                        </small>
+                                        @if (completed.FinalReleasedToStudent && completed.AllScored)
+                                        {
+                                            <div class="mt-1 d-flex gap-1 flex-wrap">
+                                                <span class="badge rounded-pill"
+                                                      style="background:#d1fae5;color:#065f46;font-size:.72rem;">
+                                                    <i class="fas fa-check me-1"></i>@completed.MetTargetCount met
+                                                </span>
+                                                @if (completed.TotalSkills - completed.MetTargetCount > 0)
+                                                {
+                                                    <span class="badge rounded-pill"
+                                                          style="background:#fee2e2;color:#991b1b;font-size:.72rem;">
+                                                        <i class="fas fa-times me-1"></i>@(completed.TotalSkills - completed.MetTargetCount) below
+                                                    </span>
+                                                }
+                                            </div>
+                                        }
+                                    </div>
+                                    <div class="text-end">
+                                        <a asp-controller="Reviews" asp-action="ReadOnly"
+                                           asp-route-id="@completed.AssessmentId"
+                                           class="btn btn-sm btn-outline-success">
+                                            <i class="fas fa-star me-1"></i>View Results
+                                        </a>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                    @if (Model.CompletedHidden > 0)
+                    {
+                        <div class="list-group-item text-center py-2">
+                            <a asp-action="MyAssessments" asp-route-status="completed"
+                               class="text-success small fw-semibold">
+                                <i class="fas fa-plus-circle me-1"></i>
+                                @Model.CompletedHidden more — View All
+                            </a>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+
+
+    <!-- Upcoming Meetings -->
+    <div class="col-lg-6 mb-4">
+        <div class="card h-100">
+            <div class="card-header">
+                <div class="d-flex align-items-center">
+                    <i class="fas fa-calendar-alt me-2 text-info"></i>
+                    <h5 class="mb-0">Upcoming Meetings</h5>
+                </div>
+            </div>
+            
+            <div class="card-body p-0">
+                @if (!Model.UpcomingMeetings.Any())
+                {
+                    <div class="empty-state-mini p-4 text-center">
+                        <i class="fas fa-calendar-plus fa-3x text-muted mb-2"></i>
+                        <p class="text-muted mb-0">No meetings scheduled</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="list-group list-group-flush">
+                        @foreach (var meeting in Model.UpcomingMeetings.OrderBy(x => x.ProposedMeetingUtc))
+                        {
+                            <div class="list-group-item">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <h6 class="mb-1">@meeting.GroupName</h6>
+                                        <small class="text-muted">
+                                            <i class="fas fa-clock me-1"></i>
+                                            @meeting.ProposedMeetingUtc?.ToString("ddd, MMM dd • h:mm tt")
+                                        </small>
+                                    </div>
+                                    <a asp-controller="Calendar" asp-action="Add" asp-route-id="@meeting.AssessmentId" 
+                                       class="btn btn-sm btn-outline-info">
+                                        <i class="fas fa-calendar-plus me-1"></i>Add
+                                    </a>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Progress Note Modal (Step 2.X) -->
+<div class="modal fade" id="noteModal" tabindex="-1" aria-labelledby="noteModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="noteModalLabel">
+                    <i class="fas fa-sticky-note text-warning me-2"></i>Add Progress Note
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form asp-controller="ProgressNotes" asp-action="Add" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" id="noteAssessmentId" name="assessmentId" />
+                <div class="modal-body">
+                    <p class="text-muted small mb-3">
+                        Your note will be visible to your advisor during interim and final reviews.
+                    </p>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Note</label>
+                        <textarea name="note" class="form-control" rows="4" maxlength="1000"
+                                  placeholder="e.g. I volunteered to lead my project and was successful…" required></textarea>
+                        <div class="form-text text-end"><span id="noteCharCount">0</span> / 1000</div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-warning">
+                        <i class="fas fa-save me-1"></i>Save Note
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Quick Tips -->
+<div class="row mt-2">
+    <div class="col-12">
+        <div class="tips-card">
+            <div class="d-flex align-items-center gap-3">
+                <i class="fas fa-lightbulb text-warning fa-2x"></i>
+                <div>
+                    <h6 class="mb-1">Quick Tips for Success</h6>
+                    <p class="text-muted small mb-0">
+                        Complete your assessments honestly • Review advisor feedback carefully • Schedule follow-up meetings when needed
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    /* Welcome Banner */
+    .welcome-banner {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border-radius: 20px;
+        padding: 2rem;
+        color: white;
+        box-shadow: 0 10px 30px rgba(102, 126, 234, 0.3);
+    }
+
+    .student-stats {
+        background: rgba(255, 255, 255, 0.2);
+        border-radius: 50px;
+        padding: 0.5rem 1.5rem;
+        display: inline-flex;
+        align-items: center;
+    }
+
+    .stat-pill {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-weight: 500;
+    }
+
+    /* Invitations Alert */
+    .invitations-alert {
+        background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+        border-radius: 16px;
+        overflow: hidden;
+        box-shadow: 0 10px 25px rgba(245, 158, 11, 0.2);
+    }
+
+    .alert-header {
+        padding: 1.25rem;
+        color: white;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .alert-icon {
+        width: 50px;
+        height: 50px;
+        background: rgba(255, 255, 255, 0.2);
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-right: 1rem;
+    }
+
+    .alert-icon i {
+        font-size: 1.5rem;
+    }
+
+    .alert-body {
+        padding: 1rem;
+        background: rgba(255, 255, 255, 0.95);
+    }
+
+    .invitation-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0.75rem;
+        border-bottom: 1px solid var(--gray-200);
+    }
+
+    .invitation-item:last-child {
+        border-bottom: none;
+    }
+
+    .invitation-info {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .invitation-info strong {
+        color: var(--gray-900);
+        margin-bottom: 0.25rem;
+    }
+
+    /* Stat Cards */
+    .stat-card {
+        border-radius: 16px;
+        padding: 1.5rem;
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        color: white;
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+        transition: all 0.3s ease;
+        height: 100%;
+    }
+
+    .stat-card:hover {
+        transform: translateY(-5px);
+        box-shadow: 0 15px 35px rgba(0, 0, 0, 0.15);
+    }
+
+    .stat-card.bg-info {
+        background: linear-gradient(135deg, #06b6d4 0%, #0891b2 100%);
+    }
+
+    .stat-card.bg-warning {
+        background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+    }
+
+    .stat-card.bg-success {
+        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    }
+
+    .stat-icon {
+        width: 60px;
+        height: 60px;
+        background: rgba(255, 255, 255, 0.2);
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 2rem;
+    }
+
+    .stat-details {
+        flex: 1;
+    }
+
+    .stat-label {
+        font-size: 0.85rem;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        opacity: 0.9;
+        display: block;
+        margin-bottom: 0.25rem;
+    }
+
+    .stat-value {
+        font-size: 1.5rem;
+        font-weight: 700;
+        line-height: 1.2;
+        display: block;
+    }
+
+    /* List Group Items */
+    .list-group-item {
+        border: none;
+        border-bottom: 1px solid var(--gray-200);
+        padding: 1rem 1.25rem;
+        transition: all 0.2s ease;
+    }
+
+    .list-group-item:last-child {
+        border-bottom: none;
+    }
+
+    .list-group-item:hover {
+        background: var(--gray-50);
+    }
+
+    .list-group-item h6 {
+        font-size: 1rem;
+        margin-bottom: 0.25rem;
+        color: var(--gray-900);
+    }
+
+    /* Badges */
+    .badge {
+        padding: 0.5rem 0.75rem;
+        font-weight: 500;
+        border-radius: 40px;
+    }
+
+    .badge.bg-primary {
+        background: var(--primary-soft) !important;
+        color: var(--primary);
+    }
+
+    .badge.bg-warning {
+        background: #fef3c7 !important;
+        color: #92400e;
+    }
+
+    .badge.bg-warning-subtle {
+        background: #fef3c7 !important;
+        color: #92400e;
+        font-weight: 500;
+    }
+
+    .badge.bg-light {
+        background: var(--gray-200) !important;
+        color: var(--gray-600);
+    }
+
+    /* Empty State Mini */
+    .empty-state-mini {
+        background: var(--gray-50);
+    }
+
+    .empty-state-mini i {
+        opacity: 0.5;
+    }
+
+    /* Tips Card */
+    .tips-card {
+        background: white;
+        border-radius: 16px;
+        padding: 1.25rem 1.5rem;
+        box-shadow: var(--shadow);
+        border: 1px solid var(--gray-200);
+    }
+
+    /* Buttons */
+    .btn-sm {
+        padding: 0.4rem 1rem;
+        border-radius: 8px;
+        font-weight: 500;
+    }
+
+    .btn-primary {
+        background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+        border: none;
+    }
+
+    .btn-primary:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 5px 15px rgba(37, 99, 235, 0.3);
+    }
+
+    .btn-outline-primary:hover {
+        background: var(--primary);
+        color: white;
+        transform: translateY(-2px);
+    }
+
+    /* Responsive */
+    @@media (max-width: 768px) {
+        .welcome-banner {
+            padding: 1.5rem;
+            text-align: center;
+        }
+        
+        .welcome-banner .text-md-end {
+            text-align: center !important;
+            margin-top: 1rem;
+        }
+        
+        .stat-card {
+            padding: 1rem;
+        }
+        
+        .stat-icon {
+            width: 50px;
+            height: 50px;
+            font-size: 1.5rem;
+        }
+        
+        .stat-value {
+            font-size: 1.2rem;
+        }
+        
+        .alert-header .d-flex {
+            flex-direction: column;
+            text-align: center;
+        }
+        
+        .alert-icon {
+            margin-right: 0;
+            margin-bottom: 0.5rem;
+        }
+    }
+    /* Interim notice */
+    .interim-notice {
+        background: #e0f2fe;
+        border-left: 3px solid #0891b2;
+        border-radius: 0 6px 6px 0;
+        padding: .4rem .75rem;
+        font-size: .82rem;
+    }
+
+    /* Review status badge */
+    .review-status-badge {
+        background: #f0f9ff;
+        color: #0369a1;
+        font-size: .72rem;
+        font-weight: 500;
+    }
+
+    .release-pending-notice {
+        font-size: .78rem;
+        color: #92400e;
+        background: #fef3c7;
+        border-left: 3px solid #f59e0b;
+        padding: .3rem .6rem;
+        border-radius: 0 4px 4px 0;
+    }
+
+
+    .btn-xs {
+        padding: .2rem .6rem;
+        font-size: .72rem;
+        border-radius: 6px;
+        font-weight: 600;
+        line-height: 1.4;
+    }
+
+</style>
+<script>
+function showNoteModal(assessmentId, groupName) {
+    document.getElementById('noteAssessmentId').value = assessmentId;
+    document.getElementById('noteModalLabel').innerHTML =
+        '<i class="fas fa-sticky-note text-warning me-2"></i>Add Note — ' + groupName;
+    new bootstrap.Modal(document.getElementById('noteModal')).show();
+}
+document.addEventListener('DOMContentLoaded', () => {
+    const ta = document.querySelector('#noteModal textarea[name="note"]');
+    const counter = document.getElementById('noteCharCount');
+    if (ta && counter) ta.addEventListener('input', () => counter.textContent = ta.value.length);
+    @if (TempData["NoteAdded"] != null) {
+        <text>
+        const toast = document.createElement('div');
+        toast.className = 'position-fixed top-0 end-0 p-3'; toast.style.zIndex=1200;
+        toast.innerHTML = '<div class="toast show align-items-center text-white bg-success border-0"><div class="d-flex"><div class="toast-body"><i class="fas fa-check-circle me-2"></i>Progress note saved!</div></div></div>';
+        document.body.appendChild(toast);
+        setTimeout(() => toast.remove(), 3000);
+        </text>
+    }
+});
+</script>

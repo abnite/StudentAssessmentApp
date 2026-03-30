@@ -1,0 +1,233 @@
+@model StudentAssessmentApp.ViewModels.GroupDetailVm
+@{
+    ViewData["Title"] = Model.GroupName + " — Group Details";
+    Layout = "_BackendLayout";
+    var flashUrl = Model.FlashJoinUrl ?? Model.JoinUrl;
+}
+
+<div class="page-header">
+    <h1 class="page-title">@Model.GroupName</h1>
+    <div class="page-breadcrumb">
+        <span class="breadcrumb-item">
+            <a asp-controller="Dashboard" asp-action="Index">Dashboard</a>
+        </span>
+        <i class="fas fa-chevron-right"></i>
+        <span class="breadcrumb-item">
+            <a asp-controller="Dashboard" asp-action="Groups">Groups</a>
+        </span>
+        <i class="fas fa-chevron-right"></i>
+        <span class="breadcrumb-item active">Group Details</span>
+    </div>
+</div>
+
+<!-- Flash Messages -->
+@if (TempData["SuccessMessage"] is string success)
+{
+    <div class="alert alert-success alert-dismissible fade show" role="alert">
+        <i class="fas fa-check-circle me-2"></i>@success
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+}
+@if (TempData["ErrorMessage"] is string error)
+{
+    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+        <i class="fas fa-exclamation-circle me-2"></i>@error
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+}
+
+<!-- Group Header -->
+<div class="d-flex align-items-center justify-content-between mb-4">
+    <div class="d-flex align-items-center gap-3">
+        <a asp-action="Groups" asp-controller="Dashboard" class="btn btn-outline-secondary btn-sm">
+            <i class="fas fa-arrow-left"></i> Back
+        </a>
+        <h2 class="mb-0">@Model.GroupName</h2>
+        @if (Model.IsArchived)
+        {
+            <span class="badge bg-secondary">Archived</span>
+        }
+    </div>
+    <div>
+        <span class="text-muted">
+            <i class="fas fa-users me-1"></i>@Model.JoinedStudentCount enrolled
+        </span>
+    </div>
+</div>
+
+<!-- Join Link Card -->
+<div class="card mb-4">
+    <div class="card-header">
+        <div class="d-flex align-items-center justify-content-between">
+            <h5 class="mb-0"><i class="fas fa-link me-2 text-primary"></i>Student Join Link</h5>
+            <span class="badge bg-@(Model.JoinLinkEnabled ? "success" : "secondary")">
+                @Model.LinkStatusBadge
+            </span>
+        </div>
+    </div>
+
+    <div class="card-body">
+        <p class="text-muted mb-3">
+            Share this link with your students. Anyone with this link can self-enroll into this group.
+        </p>
+
+        @if (Model.HasJoinLink)
+        {
+            <!-- Link Display -->
+            <div class="input-group mb-3">
+                <input id="joinLinkInput"
+                       type="text"
+                       class="form-control font-monospace"
+                       value="@Model.JoinUrl"
+                       readonly />
+                <button class="btn btn-outline-primary"
+                        type="button"
+                        onclick="copyJoinLink()">
+                    <i class="fas fa-copy" id="copyIcon"></i>
+                    <span id="copyText">Copy</span>
+                </button>
+            </div>
+
+            @if (Model.JoinLinkExpiresAtUtc.HasValue)
+            {
+                <p class="small text-muted mb-3">
+                    <i class="fas fa-clock me-1"></i>
+                    Expires: @Model.JoinLinkExpiresAtUtc.Value.ToString("dd MMM yyyy HH:mm") UTC
+                    @if (Model.IsExpired)
+                    {
+                        <span class="badge bg-danger ms-1">Expired</span>
+                    }
+                </p>
+            }
+
+            <!-- Link Actions -->
+            <div class="d-flex gap-2">
+                <form asp-action="ToggleJoinLink" method="post" class="d-inline">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="groupId" value="@Model.GroupId" />
+                    <button type="submit" class="btn btn-outline-warning btn-sm">
+                        <i class="fas fa-pause me-1"></i>Disable
+                    </button>
+                </form>
+
+                <form asp-action="GenerateJoinLink" method="post" class="d-inline"
+                      onsubmit="return confirm('Create a new URL? The old link will stop working.');">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="groupId" value="@Model.GroupId" />
+                    <button type="submit" class="btn btn-outline-secondary btn-sm">
+                        <i class="fas fa-sync-alt me-1"></i>Regenerate
+                    </button>
+                </form>
+            </div>
+        }
+        else
+        {
+            <form asp-action="GenerateJoinLink" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="groupId" value="@Model.GroupId" />
+                <button type="submit" class="btn btn-primary">
+                    <i class="fas fa-link me-2"></i>Generate Join Link
+                </button>
+            </form>
+        }
+    </div>
+</div>
+
+<!-- Actions -->
+<div class="card">
+    <div class="card-header">
+        <h5 class="mb-0"><i class="fas fa-tools me-2 text-primary"></i>Actions</h5>
+    </div>
+    <div class="card-body">
+        <div class="d-flex flex-wrap gap-2">
+            <a asp-action="Step4_AddRecipients" asp-controller="AdvisorWizard"
+               asp-route-id="@Model.GroupId"
+               class="btn btn-outline-primary">
+                <i class="fas fa-envelope me-2"></i>Invite by Email
+            </a>
+            <a asp-action="ByGroup" asp-controller="Reviews"
+               asp-route-groupId="@Model.GroupId"
+               class="btn btn-outline-secondary">
+                <i class="fas fa-clipboard-list me-2"></i>View Assessments
+            </a>
+            <a asp-action="Step2_Skills" asp-controller="AdvisorWizard"
+               asp-route-id="@Model.GroupId"
+               class="btn btn-outline-info">
+                <i class="fas fa-sliders-h me-2"></i>Edit Skills
+            </a>
+            @if (!Model.IsArchived)
+            {
+                <form asp-action="ArchiveGroup" method="post" class="d-inline">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="groupId" value="@Model.GroupId" />
+                    <button type="submit" class="btn btn-outline-warning"
+                            onclick="return confirm('Archive this group?');">
+                        <i class="fas fa-archive me-2"></i>Archive
+                    </button>
+                </form>
+            }
+        </div>
+    </div>
+</div>
+
+<!-- New Link Modal -->
+@if (!string.IsNullOrEmpty(flashUrl))
+{
+    <div class="modal fade" id="newLinkModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-success text-white">
+                    <h5 class="modal-title"><i class="fas fa-check-circle me-2"></i>Link Created!</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p>Share this link with your students:</p>
+                    <div class="input-group">
+                        <input id="modalLinkInput" type="text" class="form-control font-monospace"
+                               value="@flashUrl" readonly />
+                        <button class="btn btn-primary" type="button" onclick="copyModalLink()">
+                            <i class="fas fa-copy"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <script>
+        // Auto-open modal
+        document.addEventListener('DOMContentLoaded', function() {
+            var modalEl = document.getElementById('newLinkModal');
+            if (modalEl) {
+                new bootstrap.Modal(modalEl).show();
+            }
+        });
+
+        // Copy functions
+        function copyJoinLink() {
+            var input = document.getElementById('joinLinkInput');
+            navigator.clipboard.writeText(input.value).then(function() {
+                document.getElementById('copyIcon').className = 'fas fa-check';
+                document.getElementById('copyText').textContent = 'Copied!';
+                setTimeout(function() {
+                    document.getElementById('copyIcon').className = 'fas fa-copy';
+                    document.getElementById('copyText').textContent = 'Copy';
+                }, 2000);
+            });
+        }
+
+        function copyModalLink() {
+            var input = document.getElementById('modalLinkInput');
+            navigator.clipboard.writeText(input.value).then(function() {
+                var btn = event.currentTarget;
+                btn.innerHTML = '<i class="fas fa-check"></i>';
+                setTimeout(() => btn.innerHTML = '<i class="fas fa-copy"></i>', 2000);
+            });
+        }
+    </script>
+}

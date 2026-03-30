@@ -1,0 +1,433 @@
+@using Microsoft.EntityFrameworkCore
+@inject StudentAssesmentDbContext _Context
+@{
+    // You can add real counts from your database
+    // var pendingCount = await _Context.Reviews.CountAsync(r => r.Status == "Pending");
+    // var userCount = await _Context.Users.CountAsync();
+    
+    // Live pending count across all active workflow stages
+    var pendingStatuses = new[] { 1, 2, 3, 4, 5 }; // Submitted, InterimInProgress, InterimCompleted, InterimSentToStudent, FinalInProgress
+    var pendingCount = (User.IsInRole("Advisor") || User.IsInRole("Admin"))
+        ? await _Context.StudentAssessments.CountAsync(sa => pendingStatuses.Contains((int)sa.Status) && (sa.IsDeleted != true))
+        : 0;
+    var totalUsers = 0;
+}
+
+<nav class="sidebar-menu" aria-label="Main Navigation">
+    <!-- Main Menu Section -->
+    <div class="menu-section">
+        <div class="menu-section-title">Main</div>
+        
+        
+
+        <!-- Start Assessment (visible to Admin & Advisor) -->
+        @if (User.IsInRole("Admin") || User.IsInRole("Advisor"))
+        {
+            <!-- Dashboard -->
+            <a asp-controller="Dashboard" asp-action="Index" class="menu-item" data-bs-toggle="tooltip" title="Dashboard">
+                <span class="menu-icon"><i class="fas fa-chart-pie"></i></span>
+                <span class="menu-text">Dashboard</span>
+            </a>
+            <a asp-controller="AdvisorWizard" asp-action="Step1" class="menu-item">
+                <span class="menu-icon"><i class="fas fa-plus-circle"></i></span>
+                <span class="menu-text">New Assessment</span>
+                <span class="menu-badge bg-primary">Start</span>
+            </a>
+        }
+    </div>
+
+    <!-- Reviews Section (Advisor/Admin) -->
+    @if (User.IsInRole("Admin") || User.IsInRole("Advisor"))
+    {
+        <div class="menu-section">
+            <div class="menu-section-title">Reviews</div>
+            
+            <a asp-controller="Reviews" asp-action="AllReviews" class="menu-item">
+                <span class="menu-icon"><i class="fas fa-clipboard-list"></i></span>
+                <span class="menu-text">All Reviews</span>
+                <!--<span class="menu-badge">@totalUsers</span>-->
+            </a>
+            
+            <a asp-controller="Reviews" asp-action="AllPending" class="menu-item">
+                <span class="menu-icon"><i class="fas fa-hourglass-half"></i></span>
+                <span class="menu-text">Pending Reviews</span>
+                @if (pendingCount > 0)
+                {
+                    <span class="menu-badge bg-warning">@pendingCount</span>
+                }
+            </a>
+            
+            <a asp-controller="Reviews" asp-action="AllPending" class="menu-item"
+               title="Open a student to start their interim review">
+                <span class="menu-icon"><i class="fas fa-calendar-check"></i></span>
+                <span class="menu-text">Interim Reviews</span>
+                <span class="menu-badge bg-info" style="font-size:.65rem">Optional</span>
+            </a>
+        </div>
+    }
+
+    <!-- Student Section -->
+    @if (User.IsInRole("Admin") || User.IsInRole("Student"))
+    {
+        <div class="menu-section">
+            <div class="menu-section-title">Student</div>
+            
+            <a asp-controller="StudentDashboard" asp-action="Index" class="menu-item">
+                <span class="menu-icon"><i class="fas fa-user-graduate"></i></span>
+                <span class="menu-text">Student Dashboard</span>
+            </a>
+            
+            <a asp-controller="StudentDashboard" asp-action="MyAssessments" class="menu-item">
+                <span class="menu-icon"><i class="fas fa-tasks"></i></span>
+                <span class="menu-text">My Assessments</span>
+            </a>
+            
+            <!--<a asp-controller="Assessments" asp-action="MyAssessments" class="menu-item">
+                <span class="menu-icon"><i class="fas fa-tasks"></i></span>
+                <span class="menu-text">My Assessments</span>
+            </a>-->
+        </div>
+    }
+
+    <!-- Admin Section -->
+    @if (User.IsInRole("Admin"))
+    {
+        <div class="menu-section">
+            <div class="menu-section-title">Administration</div>
+            
+            <a asp-controller="Account" asp-action="RegisteredUsers" class="menu-item">
+                <span class="menu-icon"><i class="fas fa-users-cog"></i></span>
+                <span class="menu-text">User Management</span>
+              <!--  <span class="menu-badge">@totalUsers</span>-->
+            </a>
+            
+            <a asp-controller="Account" asp-action="Create" class="menu-item">
+                <span class="menu-icon"><i class="fas fa-user-plus"></i></span>
+                <span class="menu-text">Add New User</span>
+            </a>
+            
+           <!-- <a asp-controller="Admin" asp-action="Settings" class="menu-item">
+                <span class="menu-icon"><i class="fas fa-cog"></i></span>
+                <span class="menu-text">System Settings</span>
+            </a>
+            
+            <a asp-controller="Admin" asp-action="AuditLog" class="menu-item">
+                <span class="menu-icon"><i class="fas fa-history"></i></span>
+                <span class="menu-text">Audit Log</span>
+            </a>-->
+        </div>
+    }
+
+    <!-- Account Section (Always visible) -->
+    <div class="menu-section">
+        <div class="menu-section-title">Account</div>
+        
+        <a asp-controller="Account" asp-action="Profile" class="menu-item">
+            <span class="menu-icon"><i class="fas fa-user-circle"></i></span>
+            <span class="menu-text">My Profile</span>
+        </a>
+        
+        <a asp-controller="Account" asp-action="ChangePassword" class="menu-item">
+            <span class="menu-icon"><i class="fas fa-key"></i></span>
+            <span class="menu-text">Change Password</span>
+        </a>
+        
+        <!--<a asp-controller="Account" asp-action="Notifications" class="menu-item">
+            <span class="menu-icon"><i class="fas fa-bell"></i></span>
+            <span class="menu-text">Notifications</span>
+            @if (pendingCount > 0)
+            {
+                <span class="menu-badge bg-danger">@pendingCount</span>
+            }
+        </a>-->
+        
+        <hr class="my-2" style="border-color: var(--gray-700);">
+        
+        <a asp-controller="Account" asp-action="Logout" class="menu-item text-danger">
+            <span class="menu-icon"><i class="fas fa-sign-out-alt"></i></span>
+            <span class="menu-text">Sign Out</span>
+        </a>
+    </div>
+
+    <!-- Help & Support (Optional) 
+    <div class="menu-section mt-auto">
+        <div class="menu-section-title">Support</div>
+        
+        <a href="#" class="menu-item" data-bs-toggle="modal" data-bs-target="#helpModal">
+            <span class="menu-icon"><i class="fas fa-question-circle"></i></span>
+            <span class="menu-text">Help Center</span>
+        </a>
+        
+        <a href="#" class="menu-item" data-bs-toggle="modal" data-bs-target="#supportModal">
+            <span class="menu-icon"><i class="fas fa-headset"></i></span>
+            <span class="menu-text">Contact Support</span>
+        </a>
+    </div>-->
+</nav>
+
+<!-- Help Modal -->
+<div class="modal fade" id="helpModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="fas fa-question-circle text-primary me-2"></i>
+                    Help Center
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="list-group">
+                    <a href="#" class="list-group-item list-group-item-action">
+                        <i class="fas fa-play-circle me-2 text-primary"></i>
+                        Getting Started Guide
+                    </a>
+                    <a href="#" class="list-group-item list-group-item-action">
+                        <i class="fas fa-video me-2 text-primary"></i>
+                        Video Tutorials
+                    </a>
+                    <a href="#" class="list-group-item list-group-item-action">
+                        <i class="fas fa-question me-2 text-primary"></i>
+                        FAQ
+                    </a>
+                    <a href="#" class="list-group-item list-group-item-action">
+                        <i class="fas fa-file-alt me-2 text-primary"></i>
+                        Documentation
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Support Modal -->
+<div class="modal fade" id="supportModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="fas fa-headset text-primary me-2"></i>
+                    Contact Support
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="supportForm">
+                    <div class="mb-3">
+                        <label class="form-label">Subject</label>
+                        <input type="text" class="form-control" placeholder="What do you need help with?">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Message</label>
+                        <textarea class="form-control" rows="4" placeholder="Describe your issue..."></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Priority</label>
+                        <select class="form-select">
+                            <option value="low">Low - General Question</option>
+                            <option value="medium">Medium - Need Assistance</option>
+                            <option value="high">High - Urgent Issue</option>
+                        </select>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" onclick="submitSupport()">
+                    <i class="fas fa-paper-plane me-2"></i>Send Message
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    /* Sidebar Menu Styling - Add this to your _BackendLayout if not already present */
+    .sidebar-menu {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        padding: 1rem 0;
+    }
+
+    .menu-section {
+        margin-bottom: 1.5rem;
+    }
+
+    .menu-section-title {
+        font-size: 0.7rem;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        color: var(--gray-500);
+        font-weight: 600;
+        padding: 0 1rem;
+        margin-bottom: 0.5rem;
+    }
+
+    .menu-item {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        padding: 0.75rem 1rem;
+        margin: 0 0.5rem 0.25rem 0.5rem;
+        border-radius: 12px;
+        /*color: var(--gray-400);*/
+        color: var(--gray-700) !important;
+        text-decoration: none;
+        transition: all 0.2s ease;
+        position: relative;
+    }
+
+    .menu-item:hover {
+       /* background: rgba(255, 255, 255, 0.05);
+        color: white;*/
+
+        background: #e2e8f0 !important;
+        color: var(--gray-900) !important;
+    }
+
+    .menu-item.active {
+        /*background: rgba(37, 99, 235, 0.15);
+        color: white;*/
+
+        background: var(--primary-soft) !important;
+        color: var(--primary) !important;
+    }
+
+    .menu-item.active::before {
+        content: '';
+        position: absolute;
+        left: -0.5rem;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 4px;
+        height: 20px;
+        background: var(--primary);
+        border-radius: 0 4px 4px 0;
+    }
+
+    .menu-icon {
+        width: 24px;
+        height: 24px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.2rem;
+        color: inherit;
+    }
+
+    .menu-text {
+        flex: 1;
+        font-size: 0.95rem;
+        font-weight: 500;
+    }
+
+    .menu-badge {
+        padding: 0.2rem 0.5rem;
+        border-radius: 40px;
+        font-size: 0.7rem;
+        font-weight: 600;
+        background: var(--gray-700);
+        color: white;
+    }
+
+    .menu-badge.bg-primary {
+        background: var(--primary) !important;
+    }
+
+    .menu-badge.bg-warning {
+        background: var(--warning) !important;
+        color: var(--gray-900);
+    }
+
+    .menu-badge.bg-danger {
+        background: var(--danger) !important;
+    }
+
+    .menu-item.text-danger {
+        color: #f87171 !important;
+    }
+
+    .menu-item.text-danger:hover {
+        background: rgba(239, 68, 68, 0.1);
+        color: #ef4444 !important;
+    }
+
+    /* Collapsed state */
+    .sidebar.collapsed .menu-section-title {
+        display: none;
+    }
+
+    .sidebar.collapsed .menu-text,
+    .sidebar.collapsed .menu-badge {
+        display: none;
+    }
+
+    .sidebar.collapsed .menu-item {
+        justify-content: center;
+        padding: 0.75rem;
+    }
+
+    .sidebar.collapsed .menu-icon {
+        margin-right: 0;
+    }
+
+    /* Modal Styles */
+    .list-group-item {
+        border: none;
+        padding: 0.75rem 1rem;
+        border-radius: 8px !important;
+        margin-bottom: 0.25rem;
+        transition: all 0.2s ease;
+    }
+
+    .list-group-item:hover {
+        background: var(--primary-soft);
+        transform: translateX(5px);
+    }
+
+    .list-group-item i {
+        width: 20px;
+    }
+</style>
+
+<script>
+    function submitSupport() {
+        // Get form data
+        const subject = document.querySelector('#supportForm input').value;
+        const message = document.querySelector('#supportForm textarea').value;
+        const priority = document.querySelector('#supportForm select').value;
+        
+        if (!subject || !message) {
+            alert('Please fill in all fields');
+            return;
+        }
+        
+        // Here you would send to your backend
+        console.log('Support request:', { subject, message, priority });
+        
+        // Show success message
+        alert('Support request sent! We\'ll respond within 24 hours.');
+        
+        // Close modal
+        const modal = bootstrap.Modal.getInstance(document.getElementById('supportModal'));
+        modal.hide();
+        
+        // Clear form
+        document.querySelector('#supportForm input').value = '';
+        document.querySelector('#supportForm textarea').value = '';
+    }
+
+    // Highlight active menu item based on current URL
+    document.addEventListener('DOMContentLoaded', function() {
+        const currentPath = window.location.pathname.toLowerCase();
+        const menuItems = document.querySelectorAll('.menu-item');
+        
+        menuItems.forEach(item => {
+            const href = item.getAttribute('href')?.toLowerCase();
+            if (href && href !== '#' && currentPath.startsWith(href)) {
+                item.classList.add('active');
+            }
+        });
+    });
+</script>

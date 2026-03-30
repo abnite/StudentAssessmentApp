@@ -1,0 +1,562 @@
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@model StudentAssessmentApp.ViewModels.InviteComposeVm
+
+@{
+    ViewData["Title"] = "Send Invitations - Step 5";
+    Layout = "_BackendLayout";
+
+    var groupName = ViewBag.GroupName as string ?? "Unnamed Group";
+    var total = Model?.Recipients?.Count ?? 0;
+    var canSend = total > 0;
+
+    var defaultMsg = string.IsNullOrWhiteSpace(Model?.Message)
+        ? @"Hello,
+
+You've been invited to complete the Student Skills Assessment for our upcoming advising session.
+Please open the link in this email to complete your self-assessment by the due date.
+
+Thank you!"
+        : Model!.Message;
+
+    const int previewCount = 10;
+    var preview = (Model?.Recipients ?? new List<string>()).Take(previewCount).ToList();
+    var remaining = Math.Max(0, total - preview.Count);
+}
+
+<div class="page-header">
+    <h1 class="page-title">Send Invitations</h1>
+    <div class="page-breadcrumb">
+        <span class="breadcrumb-item">
+            <a asp-controller="Dashboard" asp-action="Index">Dashboard</a>
+        </span>
+        <i class="fas fa-chevron-right"></i>
+        <span class="breadcrumb-item">
+            <a asp-controller="AdvisorWizard" asp-action="Step1" asp-route-id="@Model.GroupId">@groupName</a>
+        </span>
+        <i class="fas fa-chevron-right"></i>
+        <span class="breadcrumb-item active">Send</span>
+    </div>
+</div>
+
+<!-- Wizard Progress -->
+<div class="wizard-progress">
+    <div class="progress-steps">
+        <div class="progress-step completed">
+            <span><i class="fas fa-check"></i></span>
+            <span class="step-label">Group Info</span>
+        </div>
+        <div class="progress-step completed">
+            <span><i class="fas fa-check"></i></span>
+            <span class="step-label">Skills</span>
+        </div>
+        <div class="progress-step completed">
+            <span><i class="fas fa-check"></i></span>
+            <span class="step-label">Review</span>
+        </div>
+        <div class="progress-step completed">
+            <span><i class="fas fa-check"></i></span>
+            <span class="step-label">Recipients</span>
+        </div>
+        <div class="progress-step active">
+            <span>5</span>
+            <span class="step-label">Send</span>
+        </div>
+    </div>
+</div>
+
+<!-- Stats Cards -->
+<div class="row mb-4">
+    <div class="col-md-4">
+        <div class="stat-card bg-info">
+            <div class="stat-icon">
+                <i class="fas fa-paper-plane"></i>
+            </div>
+            <div class="stat-details">
+                <span class="stat-label">Final Step</span>
+                <span class="stat-value">Send</span>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <div class="stat-card bg-primary">
+            <div class="stat-icon">
+                <i class="fas fa-users"></i>
+            </div>
+            <div class="stat-details">
+                <span class="stat-label">Recipients</span>
+                <span class="stat-value">@total</span>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <div class="stat-card bg-@(canSend ? "success" : "warning")">
+            <div class="stat-icon">
+                <i class="fas @(canSend ? "fa-check-circle" : "fa-exclamation-triangle")"></i>
+            </div>
+            <div class="stat-details">
+                <span class="stat-label">Status</span>
+                <span class="stat-value">@(canSend ? "Ready to Send" : "Add Recipients")</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <!-- Left Column: Email Content -->
+    <div class="col-lg-7">
+        <div class="card animate__animated animate__fadeInLeft">
+            <div class="card-header">
+                <div class="d-flex align-items-center">
+                    <i class="fas fa-envelope me-2 text-primary"></i>
+                    <h5 class="mb-0">Email Content</h5>
+                </div>
+            </div>
+            
+            <div class="card-body">
+                <form id="sendForm" asp-action="Step5_Send" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" asp-for="GroupId" />
+
+                    <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+
+                    <!-- Email Preview Card -->
+                    <div class="email-preview-card mb-4">
+                        <div class="email-header">
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="email-avatar">
+                                    <i class="fas fa-graduation-cap"></i>
+                                </div>
+                                <div>
+                                    <strong>Student Assessment Portal</strong>
+                                    <div class="small text-muted">assessments@school.edu</div>
+                                </div>
+                            </div>
+                            <div class="email-to">
+                                <span class="badge bg-light text-dark">To: Students (@total)</span>
+                            </div>
+                        </div>
+                        
+                        <div class="email-body">
+                            <div class="email-subject mb-3">
+                                <strong>Subject:</strong> <span>Student Skills Assessment Invitation</span>
+                            </div>
+                            
+                            <div class="email-message">
+                                <textarea name="Message" class="form-control border-0 p-0" rows="8" 
+                                          style="background: transparent; resize: none;">@defaultMsg</textarea>
+                            </div>
+                            
+                            <div class="email-link-placeholder mt-3 p-3 bg-light rounded-3">
+                                <i class="fas fa-link me-2 text-primary"></i>
+                                <span class="text-muted">[Unique assessment link will be inserted for each student]</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Edit Message Button -->
+                    <div class="text-end mb-4">
+                        <button type="button" class="btn btn-outline-primary btn-sm" 
+                                data-bs-toggle="modal" data-bs-target="#editMessageModal">
+                            <i class="fas fa-edit me-2"></i>Edit Message
+                        </button>
+                    </div>
+
+                    <!-- Action Buttons -->
+                    <div class="d-flex flex-wrap gap-3">
+                        <a asp-action="Step4_AddRecipients" asp-route-id="@Model.GroupId" 
+                           class="btn btn-outline-secondary">
+                            <i class="fas fa-arrow-left me-2"></i>Back
+                        </a>
+                        
+                        <form asp-action="Step5_SendTest" method="post" class="d-inline">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="GroupId" value="@Model.GroupId" />
+                            <input type="hidden" name="Message" value="@defaultMsg" />
+                            <button type="submit" class="btn btn-outline-info">
+                                <i class="fas fa-paper-plane me-2"></i>Send Test
+                            </button>
+                        </form>
+                        
+                        <button type="button" class="btn btn-success btn-lg ms-auto" 
+                                data-bs-toggle="modal" data-bs-target="#confirmModal"
+                                @(canSend ? "" : "disabled")>
+                            <i class="fas fa-rocket me-2"></i>Send Invitations
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <div class="card-footer">
+                <div class="d-flex align-items-center text-muted small">
+                    <i class="fas fa-clock me-2"></i>
+                    <span>Invitations expire after 14 days. Students will receive unique access links.</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column: Recipients Summary -->
+    <div class="col-lg-5">
+        <div class="card animate__animated animate__fadeInRight">
+            <div class="card-header">
+                <div class="d-flex align-items-center justify-content-between">
+                    <div>
+                        <i class="fas fa-users me-2 text-primary"></i>
+                        <h5 class="mb-0">Recipients Summary</h5>
+                    </div>
+                    <span class="badge bg-primary">@total Total</span>
+                </div>
+            </div>
+            
+            <div class="card-body">
+                @if (!canSend)
+                {
+                    <div class="empty-state text-center py-5">
+                        <i class="fas fa-user-plus fa-4x text-muted mb-3"></i>
+                        <h6 class="text-muted">No recipients added</h6>
+                        <p class="small text-muted mb-3">Add recipients before sending invitations.</p>
+                        <a asp-action="Step4_AddRecipients" asp-route-id="@Model.GroupId" 
+                           class="btn btn-primary btn-sm">
+                            <i class="fas fa-user-plus me-2"></i>Add Recipients
+                        </a>
+                    </div>
+                }
+                else
+                {
+                    <div class="recipients-summary">
+                        <div class="summary-stats mb-4">
+                            <div class="stat-row">
+                                <span class="text-muted">Total Recipients:</span>
+                                <span class="fw-bold">@total</span>
+                            </div>
+                            <div class="stat-row">
+                                <span class="text-muted">Previewing:</span>
+                                <span class="fw-bold">@preview.Count of @total</span>
+                            </div>
+                        </div>
+
+                        <h6 class="mb-3">Sample Recipients:</h6>
+                        <div class="recipient-preview-list">
+                            @foreach (var email in preview)
+                            {
+                                <div class="recipient-preview-item">
+                                    <i class="fas fa-user-circle text-primary me-2"></i>
+                                    <span class="text-truncate">@email</span>
+                                </div>
+                            }
+                            
+                            @if (remaining > 0)
+                            {
+                                <div class="text-muted small mt-2">
+                                    <i class="fas fa-ellipsis-h me-2"></i>
+                                    and @remaining more...
+                                </div>
+                            }
+                        </div>
+
+                        <div class="mt-4">
+                            <a asp-action="Step4_AddRecipients" asp-route-id="@Model.GroupId" 
+                               class="btn btn-outline-primary btn-sm w-100">
+                                <i class="fas fa-edit me-2"></i>Manage Recipients
+                            </a>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <div class="card-footer">
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="small text-muted">
+                        <i class="fas fa-shield-alt text-success me-1"></i>
+                        Ready to send
+                    </span>
+                    <span class="badge bg-success">Step 5 of 5</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Confirmation Modal -->
+<div class="modal fade" id="confirmModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="fas fa-rocket text-success me-2"></i>
+                    Confirm Send
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="text-center mb-4">
+                    <div class="confirm-icon">
+                        <i class="fas fa-paper-plane"></i>
+                    </div>
+                    <h6 class="mt-3">Ready to send @total invitation@(total != 1 ? "s" : "")?</h6>
+                </div>
+                
+                <div class="alert alert-info">
+                    <i class="fas fa-info-circle me-2"></i>
+                    <div>
+                        <strong>What happens next?</strong>
+                        <ul class="mb-0 mt-2 small">
+                            <li>Each student will receive a unique assessment link</li>
+                            <li>Invitations expire in 14 days</li>
+                            <li>You can track responses from the dashboard</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+                    <i class="fas fa-times me-2"></i>Cancel
+                </button>
+                <button type="submit" form="sendForm" class="btn btn-success" id="confirmSend">
+                    <i class="fas fa-rocket me-2"></i>Yes, Send Now
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Message Modal -->
+<div class="modal fade" id="editMessageModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="fas fa-edit text-primary me-2"></i>
+                    Edit Invitation Message
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label">Message Template</label>
+                    <textarea form="sendForm" name="Message" class="form-control" rows="10">@defaultMsg</textarea>
+                    <div class="form-text">
+                        <i class="fas fa-info-circle me-1"></i>
+                        The student's unique assessment link will be automatically appended.
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+                    <i class="fas fa-times me-2"></i>Cancel
+                </button>
+                <button type="button" class="btn btn-primary" data-bs-dismiss="modal">
+                    <i class="fas fa-save me-2"></i>Save Changes
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Next Steps Hint -->
+<div class="row mt-4">
+    <div class="col-12">
+        <div class="next-step-hint">
+            <i class="fas fa-check-circle"></i>
+            <span>You're all set! Review your message and send invitations to students.</span>
+        </div>
+    </div>
+</div>
+
+<style>
+    /* Email Preview Card */
+    .email-preview-card {
+        border: 1px solid var(--gray-200);
+        border-radius: 16px;
+        overflow: hidden;
+        background: white;
+    }
+
+    .email-header {
+        padding: 1rem;
+        background: var(--gray-50);
+        border-bottom: 1px solid var(--gray-200);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .email-avatar {
+        width: 40px;
+        height: 40px;
+        background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+    }
+
+    .email-body {
+        padding: 1.5rem;
+    }
+
+    .email-message {
+        white-space: pre-line;
+        line-height: 1.6;
+    }
+
+    .email-link-placeholder {
+        border: 1px dashed var(--gray-300);
+    }
+
+    /* Recipients Summary */
+    .recipients-summary {
+        padding: 0.5rem 0;
+    }
+
+    .stat-row {
+        display: flex;
+        justify-content: space-between;
+        padding: 0.5rem 0;
+        border-bottom: 1px dashed var(--gray-200);
+    }
+
+    .recipient-preview-list {
+        max-height: 200px;
+        overflow-y: auto;
+        background: var(--gray-50);
+        border-radius: 12px;
+        padding: 0.5rem;
+    }
+
+    .recipient-preview-item {
+        display: flex;
+        align-items: center;
+        padding: 0.5rem;
+        border-bottom: 1px solid var(--gray-200);
+        font-size: 0.9rem;
+    }
+
+    .recipient-preview-item:last-child {
+        border-bottom: none;
+    }
+
+    /* Modal Icon */
+    .confirm-icon {
+        width: 80px;
+        height: 80px;
+        background: linear-gradient(135deg, #10b98120 0%, #05966920 100%);
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin: 0 auto;
+    }
+
+    .confirm-icon i {
+        font-size: 2.5rem;
+        color: var(--success);
+    }
+
+    /* Stat Cards */
+    .stat-card {
+        border-radius: 16px;
+        padding: 1.5rem;
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        color: white;
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+        transition: all 0.3s ease;
+        height: 100%;
+    }
+
+    .stat-card.bg-info {
+        background: linear-gradient(135deg, #06b6d4 0%, #0891b2 100%);
+    }
+
+    .stat-card.bg-success {
+        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    }
+
+    .stat-card.bg-warning {
+        background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+    }
+
+    .stat-icon {
+        width: 60px;
+        height: 60px;
+        background: rgba(255, 255, 255, 0.2);
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 2rem;
+    }
+
+    .stat-details {
+        flex: 1;
+    }
+
+    .stat-label {
+        font-size: 0.85rem;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        opacity: 0.9;
+        display: block;
+        margin-bottom: 0.25rem;
+    }
+
+    .stat-value {
+        font-size: 1.5rem;
+        font-weight: 700;
+        line-height: 1.2;
+        display: block;
+    }
+
+    /* Next Step Hint */
+    .next-step-hint {
+        background: linear-gradient(135deg, #10b98110 0%, #05966910 100%);
+        border-radius: 50px;
+        padding: 1rem 2rem;
+        text-align: center;
+        color: var(--success);
+        font-weight: 500;
+        border: 1px solid rgba(16, 185, 129, 0.2);
+    }
+
+    .next-step-hint i {
+        margin-right: 0.5rem;
+    }
+
+    /* Disabled state */
+    .btn-success.disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+</style>
+
+@section Scripts {
+    <script>
+        (function() {
+            // Confirm send button loading state
+            const confirmBtn = document.getElementById('confirmSend');
+            const sendForm = document.getElementById('sendForm');
+            
+            confirmBtn?.addEventListener('click', function() {
+                setTimeout(() => {
+                    confirmBtn.disabled = true;
+                    confirmBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Sending...';
+                }, 0);
+            });
+
+            // Update message from modal
+            const modalTextarea = document.querySelector('#editMessageModal textarea');
+            const mainTextarea = document.querySelector('.email-message textarea');
+            
+            if (modalTextarea && mainTextarea) {
+                modalTextarea.addEventListener('input', function() {
+                    mainTextarea.value = this.value;
+                });
+            }
+        })();
+    </script>
+}

@@ -1,0 +1,820 @@
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@model StudentAssessmentApp.ViewModels.UsersListVm
+@{
+    ViewBag.Title = "User Management";
+    Layout = "_BackendLayout";
+
+    // Safely handle null Model or Page
+    var p = Model?.Page;
+    int currentPage = p?.PageIndex ?? 1;  // Renamed from 'page' to avoid confusion
+    int totalPages = p?.TotalPages ?? 1;
+    int totalItems = p?.TotalItems ?? 0;
+    int pageSize = p?.PageSize ?? 10;
+    var query = Model?.Query ?? "";
+
+    // Build a pagination window
+    Func<int, IEnumerable<int>> window = (current) =>
+    {
+        var pages = new List<int>();
+        int max = totalPages;
+        if (max <= 0) return pages;
+        if (max <= 9) { for (int i = 1; i <= max; i++) pages.Add(i); return pages; }
+
+        pages.AddRange(new[] { 1, 2, 3, 4, 5 });
+        if (current > 7) pages.Add(-1);
+        var start = Math.Max(6, current - 1);
+        var end = Math.Min(max - 5, current + 1);
+        for (int i = start; i <= end; i++) pages.Add(i);
+        if (current < max - 6) pages.Add(-1);
+        pages.AddRange(new[] { max - 2, max - 1, max });
+        return pages.Distinct().Where(i => i >= 1 && i <= max).ToList();
+    };
+    
+    // Calculate counts safely
+    int activeUsers = 0;
+    int pendingUsers = 0;
+    if (p != null && p.Any())
+    {
+        activeUsers = p.Count(u => u?.Status == "Confirmed");
+        pendingUsers = p.Count(u => u?.Status != "Confirmed");
+    }
+}
+
+<div class="page-header">
+    <h1 class="page-title">User Management</h1>
+    <div class="page-breadcrumb">
+        <span class="breadcrumb-item">
+            <a asp-controller="Dashboard" asp-action="Index">Dashboard</a>
+        </span>
+        <i class="fas fa-chevron-right"></i>
+        <span class="breadcrumb-item active">Users</span>
+    </div>
+</div>
+
+<!-- Stats Cards -->
+<div class="row mb-4">
+    <div class="col-md-4">
+        <div class="stat-card bg-primary">
+            <div class="stat-icon">
+                <i class="fas fa-users"></i>
+            </div>
+            <div class="stat-details">
+                <span class="stat-label">Total Users</span>
+                <span class="stat-value">@totalItems</span>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <div class="stat-card bg-success">
+            <div class="stat-icon">
+                <i class="fas fa-check-circle"></i>
+            </div>
+            <div class="stat-details">
+                <span class="stat-label">Active Users</span>
+                <span class="stat-value">@activeUsers</span>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <div class="stat-card bg-warning">
+            <div class="stat-icon">
+                <i class="fas fa-clock"></i>
+            </div>
+            <div class="stat-details">
+                <span class="stat-label">Pending</span>
+                <span class="stat-value">@pendingUsers</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Action Bar -->
+<div class="action-bar mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div class="action-bar-left">
+            <h5 class="mb-0">
+                <i class="fas fa-user-cog me-2 text-primary"></i>
+                Registered Users
+            </h5>
+            @if (p != null)
+            {
+                <span class="text-muted small">Showing @p.FirstItemOnPage–@p.LastItemOnPage of @totalItems</span>
+            }
+        </div>
+        <div class="action-bar-right">
+            <form class="d-flex" method="get" asp-action="RegisteredUsers" asp-controller="Account">
+                <div class="input-group">
+                    <span class="input-group-text bg-white border-end-0">
+                        <i class="fas fa-search text-muted"></i>
+                    </span>
+                    <input class="form-control border-start-0" type="search" name="q" 
+                           value="@query" placeholder="Search by name or email...">
+                    <input type="hidden" name="pageSize" value="@pageSize" />
+                    <button class="btn btn-primary" type="submit">
+                        <i class="fas fa-search me-2"></i>Search
+                    </button>
+                </div>
+            </form>
+            <a asp-action="Create" asp-controller="Account" class="btn btn-success ms-2">
+                <i class="fas fa-user-plus me-2"></i>Add New User
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- Users Table -->
+<div class="card">
+    <div class="card-body p-0">
+        @if (p == null || !p.Any())
+        {
+            <div class="empty-state p-5 text-center">
+                <div class="empty-icon mb-4">
+                    <i class="fas fa-users-slash fa-4x text-muted"></i>
+                </div>
+                <h5 class="text-muted">No users found</h5>
+                <p class="text-muted mb-3">Try adjusting your search criteria or add a new user.</p>
+                <a asp-action="Create" asp-controller="Account" class="btn btn-primary">
+                    <i class="fas fa-user-plus me-2"></i>Add New User
+                </a>
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="bg-light">
+                        <tr>
+                            <th style="width: 60px;">#</th>
+                            <th>User</th>
+                            <th>Contact</th>
+                            <th>Location</th>
+                            <th>Status</th>
+                            <th>Roles</th>
+                            <th>Last Login</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @{
+                        var rowNo = p.FirstItemOnPage;
+                    }
+                    @foreach (var user in p)
+                    {
+                        <tr>
+                            <td>
+                                <span class="badge bg-light text-dark">@rowNo</span>
+                            </td>
+                            <td>
+                                <div class="d-flex align-items-center">
+                                    <div class="user-avatar me-3">
+                                        @{
+                                            var initials = "?";
+                                            if (!string.IsNullOrEmpty(user?.Name))
+                                            {
+                                                var nameParts = user.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                                                if (nameParts.Length >= 2)
+                                                {
+                                                    // Safely get first character of first two parts
+                                                    var firstInitial = nameParts[0].Length > 0 ? nameParts[0][0].ToString() : "";
+                                                    var secondInitial = nameParts[1].Length > 0 ? nameParts[1][0].ToString() : "";
+                                                    initials = firstInitial + secondInitial;
+                                                }
+                                                else if (nameParts.Length == 1 && nameParts[0].Length > 0)
+                                                {
+                                                    initials = nameParts[0][0].ToString();
+                                                }
+                                            }
+
+                                            // Ensure we have at least one character
+                                            if (string.IsNullOrEmpty(initials))
+                                            {
+                                                initials = "?";
+                                            }
+                                        }
+                                        @initials
+                                    </div>
+                                    <div>
+                                        <div class="fw-semibold">@(user?.Name ?? "N/A")</div>
+                                        <small class="text-muted">@(user?.Email ?? "N/A")</small>
+                                    </div>
+                                </div>
+                            </td>             <td>
+                                    @if (!string.IsNullOrEmpty(user?.PhoneNo))
+                                    {
+                                        <div class="d-flex align-items-center">
+                                            <i class="fas fa-phone-alt text-muted me-2"></i>
+                                            <span>@user.PhoneNo</span>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">—</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (!string.IsNullOrEmpty(user?.Country))
+                                    {
+                                        <span class="badge bg-light">
+                                            <i class="fas fa-globe me-1"></i>@user.Country
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">—</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (user?.Status == "Confirmed")
+                                    {
+                                        <span class="status-badge confirmed">
+                                            <i class="fas fa-check-circle me-1"></i>Confirmed
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="status-badge pending">
+                                            <i class="fas fa-clock me-1"></i>Pending
+                                        </span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (user?.Roles?.Count > 0)
+                                    {
+                                        <div class="roles-list">
+                                            @foreach (var role in user.Roles)
+                                            {
+                                                var roleColor = role switch
+                                                {
+                                                    "Admin" => "danger",
+                                                    "Advisor" => "primary",
+                                                    "Student" => "success",
+                                                    _ => "secondary"
+                                                };
+                                                <span class="role-badge bg-@roleColor">@role</span>
+                                            }
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">—</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (!string.IsNullOrEmpty(user?.LastLogin))
+                                    {
+                                        <div class="d-flex align-items-center">
+                                            <i class="fas fa-clock text-muted me-2"></i>
+                                            <span>@user.LastLogin</span>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">Never</span>
+                                    }
+                                </td>
+                                <td class="text-end">
+                                    <div class="action-buttons">
+                                        <button type="button" class="btn btn-sm btn-outline-primary" 
+                                                onclick="editUser('@user?.Id')" data-bs-toggle="tooltip" title="Edit User">
+                                            <i class="fas fa-edit"></i>
+                                        </button>
+                                        
+                                        @if (user?.Status != "Confirmed")
+                                        {
+                                            <form asp-action="ConfirmUser" method="post" class="d-inline">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="id" value="@user?.Id" />
+                                                <button type="submit" class="btn btn-sm btn-outline-success" 
+                                                        data-bs-toggle="tooltip" title="Confirm Email">
+                                                    <i class="fas fa-check"></i>
+                                                </button>
+                                            </form>
+                                        }
+
+                                        <div class="btn-group" role="group">
+                                            <button type="button" class="btn btn-sm btn-outline-warning dropdown-toggle" 
+                                                    data-bs-toggle="dropdown" aria-expanded="false">
+                                                <i class="fas fa-lock"></i>
+                                            </button>
+                                            <ul class="dropdown-menu dropdown-menu-end">
+                                                <li>
+                                                    <form asp-action="DisableUser" method="post" 
+                                                          onsubmit="return confirm('Disable @user?.Name? They will be locked out.');">
+                                                        @Html.AntiForgeryToken()
+                                                        <input type="hidden" name="id" value="@user?.Id" />
+                                                        <button type="submit" class="dropdown-item text-danger">
+                                                            <i class="fas fa-ban me-2"></i>Disable User
+                                                        </button>
+                                                    </form>
+                                                </li>
+                                                <li>
+                                                    <form asp-action="EnableUser" method="post"
+                                                          onsubmit="return confirm('Enable @user?.Name?');">
+                                                        @Html.AntiForgeryToken()
+                                                        <input type="hidden" name="id" value="@user?.Id" />
+                                                        <button type="submit" class="dropdown-item text-success">
+                                                            <i class="fas fa-unlock me-2"></i>Enable User
+                                                        </button>
+                                                    </form>
+                                                </li>
+                                            </ul>
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                            rowNo++;
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+
+    <!-- Pagination -->
+    @if (p != null && totalPages > 1)
+    {
+        <div class="card-footer">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div class="small text-muted">
+                    Page @currentPage of @totalPages — @totalItems total users
+                </div>
+                <nav aria-label="User pagination">
+                    <ul class="pagination mb-0">
+                        <li class="page-item @(p.HasPreviousPage ? "" : "disabled")">
+                            <a class="page-link" 
+                               asp-action="RegisteredUsers"
+                               asp-route-page="@(currentPage - 1)"
+                               asp-route-pageSize="@pageSize"
+                               asp-route-q="@query"
+                               aria-label="Previous">
+                                <i class="fas fa-chevron-left"></i>
+                            </a>
+                        </li>
+                        
+                        @foreach (var pn in window(currentPage))
+                        {
+                            if (pn == -1)
+                            {
+                                <li class="page-item disabled">
+                                    <span class="page-link">…</span>
+                                </li>
+                            }
+                            else
+                            {
+                                <li class="page-item @(pn == currentPage ? "active" : "")">
+                                    <a class="page-link" 
+                                       asp-action="RegisteredUsers"
+                                       asp-route-page="@pn"
+                                       asp-route-pageSize="@pageSize"
+                                       asp-route-q="@query">@pn</a>
+                                </li>
+                            }
+                        }
+                        
+                        <li class="page-item @(p.HasNextPage ? "" : "disabled")">
+                            <a class="page-link" 
+                               asp-action="RegisteredUsers"
+                               asp-route-page="@(currentPage + 1)"
+                               asp-route-pageSize="@pageSize"
+                               asp-route-q="@query"
+                               aria-label="Next">
+                                <i class="fas fa-chevron-right"></i>
+                            </a>
+                        </li>
+                    </ul>
+                </nav>
+            </div>
+        </div>
+    }
+</div>
+
+<!-- Quick Filters -->
+<div class="row mt-4">
+    <div class="col-12">
+        <div class="filters-card">
+            <div class="d-flex flex-wrap align-items-center gap-3">
+                <span class="fw-semibold"><i class="fas fa-filter me-2 text-primary"></i>Quick Filters:</span>
+                <a href="@Url.Action("RegisteredUsers")" class="filter-chip @(string.IsNullOrEmpty(query) ? "active" : "")">
+                    All Users
+                </a>
+                <a href="@Url.Action("RegisteredUsers", new { role = "Admin" })" class="filter-chip">
+                    <i class="fas fa-crown me-1 text-warning"></i>Admins
+                </a>
+                <a href="@Url.Action("RegisteredUsers", new { role = "Advisor" })" class="filter-chip">
+                    <i class="fas fa-chalkboard-teacher me-1 text-primary"></i>Advisors
+                </a>
+                <a href="@Url.Action("RegisteredUsers", new { role = "Student" })" class="filter-chip">
+                    <i class="fas fa-user-graduate me-1 text-success"></i>Students
+                </a>
+                <a href="@Url.Action("RegisteredUsers", new { status = "pending" })" class="filter-chip">
+                    <i class="fas fa-clock me-1 text-warning"></i>Pending
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    /* Stat Cards */
+    .stat-card {
+        border-radius: 16px;
+        padding: 1.5rem;
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        color: white;
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+        transition: all 0.3s ease;
+        height: 100%;
+    }
+
+    .stat-card:hover {
+        transform: translateY(-5px);
+        box-shadow: 0 15px 35px rgba(0, 0, 0, 0.15);
+    }
+
+    .stat-card.bg-primary {
+        background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+    }
+
+    .stat-card.bg-success {
+        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    }
+
+    .stat-card.bg-warning {
+        background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+    }
+
+    .stat-icon {
+        width: 60px;
+        height: 60px;
+        background: rgba(255, 255, 255, 0.2);
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 2rem;
+    }
+
+    .stat-details {
+        flex: 1;
+    }
+
+    .stat-label {
+        font-size: 0.85rem;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        opacity: 0.9;
+        display: block;
+        margin-bottom: 0.25rem;
+    }
+
+    .stat-value {
+        font-size: 1.5rem;
+        font-weight: 700;
+        line-height: 1.2;
+        display: block;
+    }
+
+    /* Action Bar */
+    .action-bar {
+        background: white;
+        border-radius: 12px;
+        padding: 1rem 1.5rem;
+        box-shadow: var(--shadow);
+        border: 1px solid var(--gray-200);
+    }
+
+    .input-group {
+        min-width: 300px;
+    }
+
+    .input-group-text {
+        border: 2px solid var(--gray-200);
+        border-right: none;
+        border-radius: 12px 0 0 12px;
+    }
+
+    .form-control {
+        border: 2px solid var(--gray-200);
+        border-left: none;
+        border-radius: 0 12px 12px 0;
+    }
+
+    .form-control:focus {
+        border-color: var(--primary);
+        box-shadow: none;
+    }
+
+    .btn-primary {
+        background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+        border: none;
+        border-radius: 12px;
+        padding: 0.5rem 1.5rem;
+        font-weight: 500;
+    }
+
+    .btn-primary:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 5px 15px rgba(37, 99, 235, 0.3);
+    }
+
+    .btn-success {
+        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+        border: none;
+        border-radius: 12px;
+        padding: 0.5rem 1.5rem;
+        font-weight: 500;
+    }
+
+    .btn-success:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 5px 15px rgba(16, 185, 129, 0.3);
+    }
+
+    /* User Avatar */
+    .user-avatar {
+        width: 40px;
+        height: 40px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+        font-weight: 600;
+        font-size: 0.9rem;
+        text-transform: uppercase;
+    }
+
+    /* Status Badges */
+    .status-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.4rem 1rem;
+        border-radius: 40px;
+        font-size: 0.85rem;
+        font-weight: 500;
+    }
+
+    .status-badge.confirmed {
+        background: #d1fae5;
+        color: #065f46;
+    }
+
+    .status-badge.pending {
+        background: #fef3c7;
+        color: #92400e;
+    }
+
+    /* Role Badges */
+    .roles-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem;
+    }
+
+    .role-badge {
+        display: inline-block;
+        padding: 0.25rem 0.75rem;
+        border-radius: 40px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: white;
+    }
+
+    .role-badge.bg-danger {
+        background: #dc2626;
+    }
+
+    .role-badge.bg-primary {
+        background: #2563eb;
+    }
+
+    .role-badge.bg-success {
+        background: #10b981;
+    }
+
+    .role-badge.bg-secondary {
+        background: #6b7280;
+    }
+
+    /* Action Buttons */
+    .action-buttons {
+        display: flex;
+        gap: 0.25rem;
+        justify-content: flex-end;
+    }
+
+    .action-buttons .btn {
+        width: 34px;
+        height: 34px;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 8px;
+        border: 1px solid var(--gray-200);
+    }
+
+    .action-buttons .btn:hover {
+        background: var(--gray-100);
+        border-color: var(--gray-300);
+    }
+
+    .btn-group .btn {
+        width: 34px;
+        height: 34px;
+        padding: 0;
+    }
+
+    .dropdown-menu {
+        border: none;
+        border-radius: 12px;
+        box-shadow: var(--shadow-lg);
+        padding: 0.5rem;
+    }
+
+    .dropdown-item {
+        border-radius: 8px;
+        padding: 0.5rem 1rem;
+        font-size: 0.9rem;
+    }
+
+    .dropdown-item:hover {
+        background: var(--gray-100);
+    }
+
+    .dropdown-item.text-danger:hover {
+        background: #fee2e2;
+    }
+
+    .dropdown-item.text-success:hover {
+        background: #d1fae5;
+    }
+
+    /* Table */
+    .table {
+        margin-bottom: 0;
+    }
+
+    .table th {
+        font-weight: 600;
+        font-size: 0.9rem;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        color: var(--gray-600);
+        border-bottom-width: 1px;
+        padding: 1rem;
+    }
+
+    .table td {
+        padding: 1rem;
+        vertical-align: middle;
+    }
+
+    .table-hover tbody tr:hover {
+        background: var(--gray-50);
+    }
+
+    /* Empty State */
+    .empty-state {
+        background: var(--gray-50);
+        border-radius: 16px;
+    }
+
+    .empty-icon {
+        width: 100px;
+        height: 100px;
+        background: white;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin: 0 auto;
+        box-shadow: var(--shadow);
+    }
+
+    /* Pagination */
+    .pagination {
+        gap: 0.25rem;
+    }
+
+    .page-link {
+        border: none;
+        border-radius: 8px !important;
+        padding: 0.5rem 0.75rem;
+        color: var(--gray-600);
+        font-weight: 500;
+        min-width: 38px;
+        text-align: center;
+    }
+
+    .page-link:hover {
+        background: var(--gray-100);
+        color: var(--primary);
+    }
+
+    .page-item.active .page-link {
+        background: var(--primary);
+        color: white;
+    }
+
+    .page-item.disabled .page-link {
+        background: var(--gray-100);
+        color: var(--gray-400);
+    }
+
+    /* Filter Chips */
+    .filters-card {
+        background: white;
+        border-radius: 12px;
+        padding: 1rem 1.5rem;
+        box-shadow: var(--shadow);
+        border: 1px solid var(--gray-200);
+    }
+
+    .filter-chip {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.5rem 1rem;
+        background: var(--gray-100);
+        border-radius: 40px;
+        color: var(--gray-700);
+        text-decoration: none;
+        font-size: 0.9rem;
+        transition: all 0.2s ease;
+        border: 1px solid transparent;
+    }
+
+    .filter-chip:hover {
+        background: var(--primary-soft);
+        color: var(--primary);
+    }
+
+    .filter-chip.active {
+        background: var(--primary);
+        color: white;
+    }
+
+    /* Responsive */
+    @@media (max-width: 768px) {
+        .stat-card {
+            padding: 1rem;
+        }
+        
+        .stat-icon {
+            width: 50px;
+            height: 50px;
+            font-size: 1.5rem;
+        }
+        
+        .stat-value {
+            font-size: 1.2rem;
+        }
+        
+        .action-bar {
+            flex-direction: column;
+            text-align: center;
+        }
+        
+        .input-group {
+            min-width: 100%;
+        }
+        
+        .action-bar-right {
+            width: 100%;
+        }
+        
+        .action-bar-right .btn {
+            width: 100%;
+            margin: 0.25rem 0 !important;
+        }
+        
+        .filters-card {
+            overflow-x: auto;
+        }
+        
+        .filters-card .d-flex {
+            flex-wrap: nowrap;
+        }
+    }
+</style>
+
+@section Scripts {
+    <script>
+        // Initialize tooltips
+        document.addEventListener('DOMContentLoaded', function() {
+            const tooltips = document.querySelectorAll('[data-bs-toggle="tooltip"]');
+            tooltips.forEach(t => new bootstrap.Tooltip(t));
+        });
+
+        function editUser(userId) {
+            if (userId) {
+                window.location.href = '@Url.Action("Edit", "Account")/' + userId;
+            }
+        }
+    </script>
+}

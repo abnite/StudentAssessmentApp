@@ -1,0 +1,326 @@
+@using StudentAssessmentApp.Models
+@model StudentAssessmentApp.ViewModels.ReviewVm
+
+@{
+    ViewData["Title"] = "Interim Review";
+    Layout = "_BackendLayout";
+    var student = string.IsNullOrWhiteSpace(Model.StudentName) ? "Student" : Model.StudentName;
+    var initials = string.Join("", student.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                                          .Take(2).Select(p => p[0])).ToUpper();
+    var alreadySaved   = Model.InterimReviewedAtUtc.HasValue;
+    var alreadySent    = Model.InterimSentAtUtc.HasValue;
+    var scoredCount    = Model.Ratings?.Count(r => r.InterimAdvisorScore.HasValue) ?? 0;
+    var totalSkills    = Model.Ratings?.Count ?? 0;
+}
+
+<!-- Toast -->
+<div class="toast-container position-fixed top-0 end-0 p-3" style="z-index:1100">
+    <div id="successToast" class="toast align-items-center text-white bg-success border-0" role="alert">
+        <div class="d-flex">
+            <div class="toast-body"><i class="fas fa-check-circle me-2"></i>Interim review saved!</div>
+            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+        </div>
+    </div>
+</div>
+
+<div class="page-header">
+    <h1 class="page-title">Interim Review</h1>
+    <div class="page-breadcrumb">
+        <span class="breadcrumb-item"><a asp-controller="Dashboard" asp-action="Index">Dashboard</a></span>
+        <i class="fas fa-chevron-right"></i>
+        <span class="breadcrumb-item"><a asp-controller="Reviews" asp-action="AllPending">Pending Reviews</a></span>
+        <i class="fas fa-chevron-right"></i>
+        <span class="breadcrumb-item active">Interim Review</span>
+    </div>
+</div>
+
+
+<!-- Navigation back to Final Review -->
+<div class="d-flex justify-content-end mb-2">
+    <a asp-controller="Reviews" asp-action="Review" asp-route-id="@Model.StudentAssessmentId"
+       class="btn btn-outline-success btn-sm">
+        <i class="fas fa-arrow-right me-1"></i>Go to Final Review
+    </a>
+</div>
+
+<!-- Interim Info Banner -->
+<div class="alert alert-info d-flex align-items-center mb-4" role="alert">
+    <i class="fas fa-info-circle fa-lg me-3"></i>
+    <div>
+        <strong>Mid-Semester Interim Review (Step 2.1)</strong> — This is optional.
+        Score each skill based on progress so far, then send results to the student when ready.
+        You can return and update scores at any time before the final review begins.
+    </div>
+</div>
+
+@if (alreadySent)
+{
+    <div class="alert alert-success d-flex align-items-center mb-4">
+        <i class="fas fa-paper-plane fa-lg me-3"></i>
+        <div>
+            Interim results were sent to <strong>@student</strong> on
+            <strong>@Model.InterimSentAtUtc!.Value.ToString("MMM d, yyyy 'at' h:mm tt") UTC</strong>.
+            You can still update scores — the student will not see changes until you send again.
+        </div>
+    </div>
+}
+
+<!-- Student Banner -->
+<div class="student-banner mb-4">
+    <div class="row align-items-center">
+        <div class="col-md-8">
+            <div class="d-flex align-items-center">
+                <div class="student-avatar-large me-3">@initials</div>
+                <div>
+                    <h2>@student</h2>
+                    <p class="mb-0">
+                        <i class="fas fa-users me-2"></i>@Model.GroupName
+                        @if (alreadySaved)
+                        {
+                            <span class="ms-3 badge bg-success">
+                                <i class="fas fa-check me-1"></i>Interim Saved @Model.InterimReviewedAtUtc!.Value.ToString("MMM d")
+                            </span>
+                        }
+                    </p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4 text-md-end">
+            <span class="review-badge bg-info text-white">
+                <i class="fas fa-hourglass-half me-2"></i>Interim — @scoredCount / @totalSkills Scored
+            </span>
+        </div>
+    </div>
+</div>
+
+<!-- Student notes — both original self-rating notes AND progress notes added later -->
+@{
+    var hasRatingNotes   = Model.Ratings?.Any(r => !string.IsNullOrWhiteSpace(r.StudentNote)) == true;
+    var hasProgressNotes = Model.ProgressNotes?.Any() == true;
+}
+@if (hasRatingNotes || hasProgressNotes)
+{
+    <div class="card mb-4 border-warning">
+        <div class="card-header bg-warning bg-opacity-10 d-flex justify-content-between align-items-center">
+            <div>
+                <i class="fas fa-sticky-note text-warning me-2"></i>
+                <strong>Student Notes &amp; Progress Updates</strong>
+            </div>
+            <small class="text-muted">Visible to advisor only</small>
+        </div>
+        <div class="card-body p-0">
+            <div class="list-group list-group-flush">
+
+                @* Original self-rating notes (entered at submission) *@
+                @if (hasRatingNotes)
+                {
+                    <div class="list-group-item bg-light">
+                        <small class="text-muted fw-semibold text-uppercase" style="font-size:.7rem;letter-spacing:.5px">
+                            <i class="fas fa-pen me-1"></i>Self-assessment notes (submitted with ratings)
+                        </small>
+                    </div>
+                    @foreach (var r in Model.Ratings!.Where(r => !string.IsNullOrWhiteSpace(r.StudentNote)))
+                    {
+                        <div class="list-group-item">
+                            <span class="badge bg-info text-white me-2">@r.SkillName</span>
+                            <span class="text-muted small">@r.StudentNote</span>
+                        </div>
+                    }
+                }
+
+                @* Progress notes added during the semester via the dashboard modal *@
+                @if (hasProgressNotes)
+                {
+                    <div class="list-group-item bg-light">
+                        <small class="text-muted fw-semibold text-uppercase" style="font-size:.7rem;letter-spacing:.5px">
+                            <i class="fas fa-plus-circle me-1"></i>Progress notes added during the semester
+                        </small>
+                    </div>
+                    @foreach (var n in Model.ProgressNotes!)
+                    {
+                        <div class="list-group-item">
+                            @if (!string.IsNullOrWhiteSpace(n.SkillName))
+                            {
+                                <span class="badge bg-warning text-dark me-2">@n.SkillName</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-secondary me-2">General</span>
+                            }
+                            <span class="text-dark small">@n.Note</span>
+                            <small class="text-muted ms-2">— @n.DateAdded?.ToString("MMM d, yyyy")</small>
+                        </div>
+                    }
+                }
+
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Interim Review Form -->
+<form asp-action="SaveInterim" asp-controller="Reviews" method="post" id="interimForm">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="StudentAssessmentId" value="@Model.StudentAssessmentId" />
+    <input type="hidden" name="IsInterim" value="true" />
+
+    <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h5 class="mb-0"><i class="fas fa-star-half-alt me-2 text-warning"></i>Interim Skill Scores</h5>
+            <small class="text-muted">Score each skill based on mid-semester progress (1 = Needs Work, 5 = Excellent)</small>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Skill</th>
+                        <th class="text-center" style="width:80px">Student Self</th>
+                        <th class="text-center" style="width:80px">Target</th>
+                        <th style="width:240px">Interim Score</th>
+                        <th>Notes</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (int i = 0; i < Model.Ratings!.Count; i++)
+                    {
+                        var r       = Model.Ratings[i];
+                        var current = Model.InterimAdvisorScores?.FirstOrDefault(x => x.SkillId == r.SkillId);
+                        <tr>
+                            <td>
+                                <strong>@r.SkillName</strong>
+                                <span class="badge bg-light text-muted ms-1">@r.Importance</span>
+                            </td>
+                            <td class="text-center">
+                                <span class="badge bg-info text-white">@r.Current / 5</span>
+                            </td>
+                            <td class="text-center">
+                                <span class="badge bg-primary text-white">@r.Target / 5</span>
+                            </td>
+                            <td>
+                                <input type="hidden" name="InterimAdvisorScores[@i].SkillId" value="@r.SkillId" />
+                                <div class="star-rating d-flex gap-1" data-field="InterimAdvisorScores[@i].Score">
+                                    @for (int s = 1; s <= 5; s++)
+                                    {
+                                        <button type="button"
+                                                class="btn btn-sm star-btn @(current?.Score >= s ? "btn-warning" : "btn-outline-secondary")"
+                                                data-value="@s"
+                                                title="Score @s">
+                                            <i class="fas fa-star"></i>
+                                        </button>
+                                    }
+                                </div>
+                                <input type="hidden" name="InterimAdvisorScores[@i].Score"
+                                       value="@(current?.Score?.ToString() ?? "")"
+                                       class="score-input" />
+                            </td>
+                            <td>
+                                <input type="text"
+                                       name="InterimPerSkillNotes[@r.SkillId]"
+                                       class="form-control form-control-sm"
+                                       placeholder="Optional note…"
+                                       value="@(Model.InterimPerSkillNotes?.GetValueOrDefault(r.SkillId, ""))" />
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Overall Interim Comments -->
+    <div class="card mb-4">
+        <div class="card-header">
+            <h5 class="mb-0"><i class="fas fa-comment-dots me-2 text-primary"></i>Overall Interim Comments</h5>
+        </div>
+        <div class="card-body">
+            <textarea name="InterimOverallComments" class="form-control" rows="4"
+                      placeholder="General comments on mid-semester progress…">@Model.InterimOverallComments</textarea>
+        </div>
+    </div>
+
+    <!-- Action Buttons -->
+    <div class="d-flex flex-wrap gap-3 mb-4">
+        <button type="submit" class="btn btn-warning btn-lg">
+            <i class="fas fa-save me-2"></i>Save Interim Review
+        </button>
+        <a asp-action="Review" asp-route-id="@Model.StudentAssessmentId"
+           class="btn btn-outline-secondary btn-lg">
+            <i class="fas fa-arrow-right me-2"></i>Go to Final Review
+        </a>
+    </div>
+</form>
+
+<!-- Send to Student (Step 2.2) — only shown after saving -->
+@if (alreadySaved)
+{
+    <div class="card border-success mb-4">
+        <div class="card-header bg-success bg-opacity-10">
+            <h5 class="mb-0 text-success">
+                <i class="fas fa-paper-plane me-2"></i>
+                Step 2.2 — Send Interim Results to Student
+            </h5>
+        </div>
+        <div class="card-body">
+            <p class="text-muted mb-3">
+                The student will be able to view the interim scores and your comments.
+                @if (alreadySent)
+                {
+                    <span class="text-success fw-semibold">
+                        Last sent: @Model.InterimSentAtUtc!.Value.ToString("MMM d, yyyy")
+                    </span>
+                }
+            </p>
+            <form asp-action="SendInterim" asp-controller="Reviews" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@Model.StudentAssessmentId" />
+                <button type="submit" class="btn btn-success">
+                    <i class="fas fa-paper-plane me-2"></i>
+                    @(alreadySent ? "Re-send Interim Results" : "Send Interim Results to Student")
+                </button>
+            </form>
+        </div>
+    </div>
+}
+
+@if (TempData["ErrorMessage"] != null)
+{
+    <div class="alert alert-danger"><i class="fas fa-exclamation-circle me-2"></i>@TempData["ErrorMessage"]</div>
+}
+
+<style>
+    .student-banner { background: linear-gradient(135deg, #0891b2 0%, #0e7490 100%); border-radius: 16px; padding: 1.5rem; color: white; }
+    .student-banner h2 { color: white; margin-bottom: 0.25rem; }
+    .student-avatar-large { width: 60px; height: 60px; background: rgba(255,255,255,.25); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; font-weight: 700; color: white; flex-shrink: 0; }
+    .review-badge { background: rgba(255,255,255,.2); border-radius: 40px; padding: .4rem 1rem; font-size: .875rem; display: inline-block; }
+    .star-btn { padding: .25rem .45rem; line-height: 1; }
+    .star-btn.btn-warning { color: #fff; }
+</style>
+
+<script>
+document.querySelectorAll('.star-rating').forEach(group => {
+    const hidden = group.nextElementSibling;
+    const btns   = group.querySelectorAll('.star-btn');
+    const val    = parseInt(hidden.value) || 0;
+
+    function setStars(n) {
+        btns.forEach((b, i) => {
+            b.classList.toggle('btn-warning',  i < n);
+            b.classList.toggle('btn-outline-secondary', i >= n);
+        });
+        hidden.value = n > 0 ? n : '';
+    }
+
+    setStars(val);
+    btns.forEach((b, i) => b.addEventListener('click', () => setStars(i + 1)));
+});
+
+@if (TempData["Saved"] != null)
+{
+    <text>
+    window.addEventListener('DOMContentLoaded', () => {
+        const toast = new bootstrap.Toast(document.getElementById('successToast'), { delay: 3000 });
+        toast.show();
+    });
+    </text>
+}
+</script>

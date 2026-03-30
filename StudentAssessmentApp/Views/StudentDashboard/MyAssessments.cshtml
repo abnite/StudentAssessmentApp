@@ -1,0 +1,383 @@
+@using StudentAssessmentApp.Models
+@model MyAssessmentsVm
+
+@{
+    ViewData["Title"] = "My Assessments";
+    Layout = "_BackendLayout";
+
+    var activeTab = Model.StatusGroup?.ToLowerInvariant() ?? "all";
+    int from = (Model.Page - 1) * Model.PageSize + 1;
+    int to   = Math.Min(Model.Page * Model.PageSize, Model.TotalCount);
+}
+
+<div class="page-header">
+    <h1 class="page-title">My Assessments</h1>
+    <div class="page-breadcrumb">
+        <span class="breadcrumb-item">
+            <a asp-controller="StudentDashboard" asp-action="Index">Dashboard</a>
+        </span>
+        <i class="fas fa-chevron-right"></i>
+        <span class="breadcrumb-item active">My Assessments</span>
+    </div>
+</div>
+
+<!-- Status Tabs -->
+<div class="tab-bar mb-4">
+    <a asp-action="MyAssessments"
+       class="tab-item @(activeTab == "all" ? "active" : "")">
+        <i class="fas fa-list me-1"></i>All
+        <span class="tab-count">@Model.TotalCount</span>
+    </a>
+    <a asp-action="MyAssessments" asp-route-status="draft"
+       class="tab-item @(activeTab == "draft" ? "active" : "")">
+        <i class="fas fa-pencil-alt me-1"></i>In Progress
+    </a>
+    <a asp-action="MyAssessments" asp-route-status="underreview"
+       class="tab-item @(activeTab == "underreview" ? "active" : "")">
+        <i class="fas fa-clock me-1"></i>Under Review
+    </a>
+    <a asp-action="MyAssessments" asp-route-status="completed"
+       class="tab-item @(activeTab == "completed" ? "active" : "")">
+        <i class="fas fa-check-circle me-1"></i>Final Results
+    </a>
+</div>
+
+<!-- Results info -->
+@if (Model.TotalCount > 0)
+{
+    <p class="text-muted small mb-3">
+        Showing @from–@to of @Model.TotalCount assessment@(Model.TotalCount != 1 ? "s" : "")
+    </p>
+}
+
+<!-- Assessment Cards -->
+@if (!Model.Items.Any())
+{
+    <div class="empty-state text-center py-5">
+        <i class="fas fa-clipboard fa-4x text-muted mb-3 d-block opacity-50"></i>
+        <h5 class="text-muted">No assessments found</h5>
+        <p class="text-muted">
+            @(activeTab switch {
+                "draft"       => "You have no assessments in progress.",
+                "underreview" => "No assessments are currently under review.",
+                "completed"   => "No final results have been released yet.",
+                _             => "You have no assessments yet."
+            })
+        </p>
+        <a asp-controller="StudentDashboard" asp-action="Index" class="btn btn-outline-primary mt-2">
+            <i class="fas fa-arrow-left me-1"></i>Back to Dashboard
+        </a>
+    </div>
+}
+else
+{
+    <div class="assessment-list">
+        @foreach (var item in Model.Items)
+        {
+            <div class="assessment-card">
+                <!-- Left: colour stripe based on status -->
+                <div class="card-stripe" style="background:@item.StatusColour"></div>
+
+                <div class="card-content">
+                    <!-- Row 1: Group name + status badge -->
+                    <div class="d-flex justify-content-between align-items-start mb-2">
+                        <div>
+                            <h5 class="mb-0">@item.GroupName</h5>
+                            <small class="text-muted">
+                                <i class="fas fa-user-tie me-1"></i>@item.AdvisorName
+                                @if (item.SubmittedAtUtc.HasValue)
+                                {
+                                    <span class="ms-2">
+                                        <i class="fas fa-calendar-alt me-1"></i>
+                                        Submitted @item.SubmittedAtUtc.Value.ToString("MMM d, yyyy")
+                                    </span>
+                                }
+                            </small>
+                        </div>
+                        <span class="status-pill" style="background:@item.StatusColour20;color:@item.StatusColour">
+                            @item.StatusLabel
+                        </span>
+                    </div>
+
+                    <!-- Row 2: Context info -->
+                    <div class="d-flex flex-wrap gap-3 align-items-center mb-3">
+
+                        @* Interim results indicator *@
+                        @if (item.InterimReleasedToStudent)
+                        {
+                            <span class="info-chip info-chip--interim">
+                                <i class="fas fa-hourglass-half me-1"></i>
+                                Interim: @item.InterimScoredSkills scored
+                                · @item.InterimSentAtUtc?.ToString("MMM d")
+                            </span>
+                        }
+
+                        @* Final results summary *@
+                        @if (item.FinalReleasedToStudent && item.AllScored)
+                        {
+                            <span class="info-chip info-chip--met">
+                                <i class="fas fa-check me-1"></i>@item.MetTargetCount targets met
+                            </span>
+                            @if (item.TotalSkills - item.MetTargetCount > 0)
+                            {
+                                <span class="info-chip info-chip--missed">
+                                    <i class="fas fa-times me-1"></i>
+                                    @(item.TotalSkills - item.MetTargetCount) below target
+                                </span>
+                            }
+                        }
+
+                        @* Results pending release *@
+                        @if (item.Status == AssessmentStatus.Completed)
+                        {
+                            <span class="info-chip info-chip--pending">
+                                <i class="fas fa-lock me-1"></i>
+                                Results pending release by advisor
+                            </span>
+                        }
+
+                        @* Progress notes *@
+                        @if (item.ProgressNoteCount > 0)
+                        {
+                            <span class="info-chip info-chip--note">
+                                <i class="fas fa-sticky-note me-1"></i>
+                                @item.ProgressNoteCount note@(item.ProgressNoteCount != 1 ? "s" : "")
+                            </span>
+                        }
+                    </div>
+
+                    <!-- Row 3: Action buttons -->
+                    <div class="d-flex gap-2 flex-wrap">
+                        @if (item.Status == AssessmentStatus.Draft)
+                        {
+                            <a asp-controller="StudentAssessments" asp-action="Assess"
+                               asp-route-groupId="@item.GroupId"
+                               class="btn btn-sm btn-primary">
+                                <i class="fas fa-arrow-right me-1"></i>Continue Assessment
+                            </a>
+                        }
+                        else if (item.InterimReleasedToStudent)
+                        {
+                            <a asp-controller="Reviews" asp-action="ReadOnly"
+                               asp-route-id="@item.AssessmentId"
+                               class="btn btn-sm btn-outline-info">
+                                <i class="fas fa-eye me-1"></i>View Interim Results
+                            </a>
+                        }
+                        @if (item.FinalReleasedToStudent)
+                        {
+                            <a asp-controller="Reviews" asp-action="ReadOnly"
+                               asp-route-id="@item.AssessmentId"
+                               class="btn btn-sm btn-outline-success">
+                                <i class="fas fa-star me-1"></i>View Final Results
+                            </a>
+                        }
+                        @if (item.Status != AssessmentStatus.Draft &&
+                             item.Status != AssessmentStatus.FinalSentToStudent)
+                        {
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-warning"
+                                    onclick="showNoteModal('@item.AssessmentId', '@item.GroupName')">
+                                <i class="fas fa-plus me-1"></i>Add Note
+                            </button>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <!-- Pagination -->
+    @if (Model.TotalPages > 1)
+    {
+        <nav class="d-flex justify-content-center mt-4" aria-label="Assessments pagination">
+            <ul class="pagination">
+                <li class="page-item @(!Model.HasPreviousPage ? "disabled" : "")">
+                    <a class="page-link"
+                       asp-route-status="@Model.StatusGroup"
+                       asp-route-page="@(Model.Page - 1)">
+                        <i class="fas fa-chevron-left"></i>
+                    </a>
+                </li>
+                @for (int p = 1; p <= Model.TotalPages; p++)
+                {
+                    // Show first, last, current ±1, with ellipsis
+                    if (p == 1 || p == Model.TotalPages || Math.Abs(p - Model.Page) <= 1)
+                    {
+                        <li class="page-item @(p == Model.Page ? "active" : "")">
+                            <a class="page-link"
+                               asp-route-status="@Model.StatusGroup"
+                               asp-route-page="@p">@p</a>
+                        </li>
+                    }
+                    else if (Math.Abs(p - Model.Page) == 2)
+                    {
+                        <li class="page-item disabled"><span class="page-link">…</span></li>
+                    }
+                }
+                <li class="page-item @(!Model.HasNextPage ? "disabled" : "")">
+                    <a class="page-link"
+                       asp-route-status="@Model.StatusGroup"
+                       asp-route-page="@(Model.Page + 1)">
+                        <i class="fas fa-chevron-right"></i>
+                    </a>
+                </li>
+            </ul>
+        </nav>
+    }
+}
+
+<!-- Progress Note Modal -->
+<div class="modal fade" id="noteModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="noteModalLabel">
+                    <i class="fas fa-sticky-note text-warning me-2"></i>Add Progress Note
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form asp-controller="ProgressNotes" asp-action="Add" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" id="noteAssessmentId" name="assessmentId" />
+                <div class="modal-body">
+                    <p class="text-muted small mb-3">
+                        Visible to your advisor during interim and final reviews.
+                    </p>
+                    <textarea name="note" class="form-control" rows="4" maxlength="1000"
+                              placeholder="e.g. I led our team project this week…" required></textarea>
+                    <div class="form-text text-end mt-1">
+                        <span id="noteCharCount">0</span> / 1000
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-warning">
+                        <i class="fas fa-save me-1"></i>Save Note
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<style>
+    .tab-bar {
+        display: flex;
+        gap: .5rem;
+        flex-wrap: wrap;
+        border-bottom: 2px solid var(--gray-200, #e5e7eb);
+        padding-bottom: 0;
+    }
+
+    .tab-item {
+        display: inline-flex;
+        align-items: center;
+        gap: .35rem;
+        padding: .55rem 1.1rem;
+        border-radius: 8px 8px 0 0;
+        font-size: .875rem;
+        font-weight: 500;
+        color: var(--gray-600, #4b5563);
+        text-decoration: none;
+        border: 2px solid transparent;
+        border-bottom: none;
+        margin-bottom: -2px;
+        transition: all .15s ease;
+    }
+
+    .tab-item:hover { background: var(--gray-100, #f3f4f6); color: var(--gray-900, #111); }
+
+    .tab-item.active {
+        background: white;
+        color: var(--primary, #2563eb);
+        border-color: var(--gray-200, #e5e7eb);
+        border-bottom-color: white;
+    }
+
+    .tab-count {
+        display: inline-block;
+        background: var(--gray-200, #e5e7eb);
+        border-radius: 40px;
+        padding: .05rem .45rem;
+        font-size: .7rem;
+        font-weight: 600;
+    }
+
+    .tab-item.active .tab-count {
+        background: var(--primary-soft, #dbeafe);
+        color: var(--primary, #2563eb);
+    }
+
+    /* Assessment cards */
+    .assessment-list { display: flex; flex-direction: column; gap: 1rem; }
+
+    .assessment-card {
+        display: flex;
+        background: white;
+        border-radius: 14px;
+        border: 1px solid var(--gray-200, #e5e7eb);
+        overflow: hidden;
+        transition: box-shadow .2s ease, transform .2s ease;
+    }
+
+    .assessment-card:hover {
+        box-shadow: 0 8px 24px rgba(0,0,0,.08);
+        transform: translateY(-2px);
+    }
+
+    .card-stripe { width: 5px; flex-shrink: 0; }
+
+    .card-content { flex: 1; padding: 1.25rem 1.5rem; }
+
+    .card-content h5 { font-size: 1.05rem; font-weight: 600; color: var(--gray-900, #111); }
+
+    /* Status pill */
+    .status-pill {
+        display: inline-block;
+        padding: .25rem .75rem;
+        border-radius: 40px;
+        font-size: .72rem;
+        font-weight: 600;
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
+
+    /* Info chips */
+    .info-chip {
+        display: inline-flex;
+        align-items: center;
+        padding: .2rem .65rem;
+        border-radius: 20px;
+        font-size: .75rem;
+        font-weight: 500;
+    }
+
+    .info-chip--interim  { background: #e0f2fe; color: #0369a1; }
+    .info-chip--met      { background: #d1fae5; color: #065f46; }
+    .info-chip--missed   { background: #fee2e2; color: #991b1b; }
+    .info-chip--pending  { background: #fef3c7; color: #92400e; }
+    .info-chip--note     { background: #fef9c3; color: #713f12; }
+
+    /* Pagination */
+    .pagination { gap: .2rem; }
+    .page-link  { border: none; border-radius: 8px !important; padding: .5rem .75rem;
+                  color: var(--gray-600, #4b5563); font-weight: 500; min-width: 38px; text-align: center; }
+    .page-link:hover { background: var(--gray-100, #f3f4f6); }
+    .page-item.active .page-link { background: var(--primary, #2563eb); color: white; }
+    .page-item.disabled .page-link { opacity: .45; }
+</style>
+
+<script>
+function showNoteModal(assessmentId, groupName) {
+    document.getElementById('noteAssessmentId').value = assessmentId;
+    document.getElementById('noteModalLabel').innerHTML =
+        '<i class="fas fa-sticky-note text-warning me-2"></i>Add Note — ' + groupName;
+    new bootstrap.Modal(document.getElementById('noteModal')).show();
+}
+document.addEventListener('DOMContentLoaded', () => {
+    const ta = document.querySelector('#noteModal textarea');
+    const counter = document.getElementById('noteCharCount');
+    if (ta && counter) ta.addEventListener('input', () => counter.textContent = ta.value.length);
+});
+</script>

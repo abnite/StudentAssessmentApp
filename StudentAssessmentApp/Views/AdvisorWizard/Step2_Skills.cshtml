@@ -1,0 +1,358 @@
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@model StudentAssessmentApp.ViewModels.SkillUpsertVm
+@{
+    ViewBag.Title = "Skills Selection - Step 2";
+    Layout = "_BackendLayout";
+
+    var remainingSkills = ViewData["RemainingSkills"] as int? ?? 0;
+    remainingSkills = remainingSkills < 0 ? 0 : remainingSkills;
+    var planType = ViewData["PlanType"] as string ?? "Free";
+    string groupId = Model.GroupId;
+    var groupName = ViewData["GroupName"] as string ?? "Unnamed Group";
+    
+    var editRow = Model.NewOrEditedSkills?.FirstOrDefault();
+    var isEdit = editRow != null && !string.IsNullOrWhiteSpace(editRow.Id);
+    var editImportance = isEdit ? (int)editRow!.Importance : 3;
+    var editName = isEdit ? editRow!.Name : "";
+
+    // Suggested skills (keeping original)
+    var predefinedSkills = new List<string> {
+        "Academics","Attendance","Participation","Extra-CurricFulars","Conduct","GPA",
+        "Time Management","Study Habits","Communication","Teamwork","Leadership"
+    };
+    
+    // Importance levels (keeping original but with better display)
+    var importanceLevels = new[] {
+        new { Value = 0, Label = "Not At All" },
+        new { Value = 1, Label = "Low" },
+        new { Value = 2, Label = "Slightly" },
+        new { Value = 3, Label = "Neutral" },
+        new { Value = 4, Label = "Very" },
+        new { Value = 5, Label = "Extremely" }
+    };
+}
+
+<!-- Page Header with Breadcrumbs -->
+<div class="page-header">
+    <h1 class="page-title">Skills Selection</h1>
+    <div class="page-breadcrumb">
+        <span class="breadcrumb-item">
+            <a asp-controller="Dashboard" asp-action="Index">Dashboard</a>
+        </span>
+        <i class="fas fa-chevron-right"></i>
+        <span class="breadcrumb-item">
+            <a asp-controller="AdvisorWizard" asp-action="Step1" asp-route-id="@groupId">@groupName</a>
+        </span>
+        <i class="fas fa-chevron-right"></i>
+        <span class="breadcrumb-item active">Skills</span>
+    </div>
+</div>
+
+<!-- Wizard Progress -->
+<div class="wizard-progress">
+    <div class="progress-steps">
+        <div class="progress-step completed">
+            <span><i class="fas fa-check"></i></span>
+            <span class="step-label">Group Info</span>
+        </div>
+        <div class="progress-step active">
+            <span>2</span>
+            <span class="step-label">Skills</span>
+        </div>
+        <div class="progress-step">
+            <span>3</span>
+            <span class="step-label">Review</span>
+        </div>
+        <div class="progress-step">
+            <span>4</span>
+            <span class="step-label">Import</span>
+        </div>
+        <div class="progress-step">
+            <span>5</span>
+            <span class="step-label">Complete</span>
+        </div>
+    </div>
+</div>
+
+<!-- Stats Cards -->
+<!-- Stats Cards - Bootstrap Alternative -->
+<div class="row mb-4">
+    <div class="col-md-6">
+        <div class="card bg-primary text-white h-100">
+            <div class="card-body d-flex align-items-center">
+                <div class="flex-shrink-0 me-3">
+                    <div class="bg-white bg-opacity-25 rounded-3 p-3">
+                        <i class="fas fa-clipboard-list fa-2x"></i>
+                    </div>
+                </div>
+                <div>
+                    <h6 class="text-white-50 mb-1">Skills Added</h6>
+                    <h2 class="text-white mb-0" id="skillsCount">@(Model.Existing?.Count() ?? 0)</h2>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="card bg-warning text-white h-100">
+            <div class="card-body d-flex align-items-center">
+                <div class="flex-shrink-0 me-3">
+                    <div class="bg-white bg-opacity-25 rounded-3 p-3">
+                        <i class="fas fa-hourglass-half fa-2x"></i>
+                    </div>
+                </div>
+                <div>
+                    <h6 class="text-white-50 mb-1">Remaining Slots</h6>
+                    <h2 class="text-white mb-0">@remainingSkills</h2>
+                </div>
+            </div>
+        </div>
+    </div>
+
+  <!--  <div class="col-md-4">
+        <div class="card bg-success text-white h-100">
+            <div class="card-body d-flex align-items-center">
+                <div class="flex-shrink-0 me-3">
+                    <div class="bg-white bg-opacity-25 rounded-3 p-3">
+                        <i class="fas fa-crown fa-2x"></i>
+                    </div>
+                </div>
+                <div>
+                    <h6 class="text-white-50 mb-1">Plan Type</h6>
+                    <h2 class="text-white mb-0">planType</h2>
+                </div>
+            </div>
+        </div>
+    </div>-->
+</div>
+
+<!-- Main Content Row -->
+<div class="row">
+    <!-- Add Skill Section -->
+    <div class="col-lg-5">
+        <div class="card">
+            <div class="card-header">
+                <div class="d-flex align-items-center">
+                    <i class="fas fa-plus-circle me-2 text-success"></i>
+                    <h5 class="mb-0">Add New Skill</h5>
+                </div>
+            </div>
+            
+            <div class="card-body">
+                <div class="alert alert-info">
+                    <i class="fas fa-info-circle me-2"></i>
+                    You can add up to <strong>@remainingSkills</strong> more skills.
+                </div>
+
+                <form asp-action="Step2_Skills" method="post" id="skillForm">
+                    <input type="hidden" asp-for="GroupId" />
+                    
+                    <!-- Predefined Skills -->
+                    <div class="form-group">
+                        <label class="form-label">
+                            <i class="fas fa-list me-1"></i> Select Predefined Skill
+                        </label>
+                        <select id="predefinedSkill" class="form-select" onchange="copyPredefinedToCustom()">
+                            <option value="" selected disabled>— Choose a skill —</option>
+                            @foreach (var skill in predefinedSkills)
+                            {
+                                <option value="@skill">@skill</option>
+                            }
+                        </select>
+                    </div>
+
+                    <!-- Custom Skill -->
+                    <div class="form-group">
+                        <label class="form-label">
+                            <i class="fas fa-pencil-alt me-1"></i> Or Add Custom Skill
+                        </label>
+                        <input id="customSkill" class="form-control" placeholder="Enter custom skill name" value="@editName" />
+                    </div>
+
+                    <!-- Importance Selection -->
+                    <div class="form-group">
+                        <label class="form-label">
+                            <i class="fas fa-star me-1"></i> Importance Level
+                        </label>
+                        <div class="importance-grid">
+                            @foreach (var level in importanceLevels)
+                            {
+                                <label class="importance-option">
+                                    <input type="radio" name="importance_client" value="@level.Value" 
+                                           class="importance-radio" @(level.Value == editImportance ? "checked" : "")>
+                                    <span class="importance-label">@level.Label</span>
+                                </label>
+                            }
+                        </div>
+                    </div>
+
+                    <!-- Hidden fields for submission (keeping original structure) -->
+                    <!--<input type="hidden" name="NewOrEditedSkills[0].Id" />-->
+                    <input type="hidden" name="NewOrEditedSkills[0].Id" id="postId" value="@(isEdit ? editRow!.Id : "")" />
+
+                    <input type="hidden" name="NewOrEditedSkills[0].Name" id="postName" />
+                    <input type="hidden" name="NewOrEditedSkills[0].Importance" id="postImportance" />
+
+                    <div class="d-grid">
+                        <button type="submit" class="btn btn-success btn-lg" onclick="return prepareAdd()"
+                                @(!isEdit && remainingSkills <= 0 ? "disabled" : "")>
+                            @if (isEdit)
+                            {
+                                <text><i class="fas fa-save me-2"></i>Update Skill</text>
+                            }
+                            else
+                            {
+                                <text><i class="fas fa-plus-circle me-2"></i>Add Skill</text>
+                            }
+                            <!--<i class="fas fa-plus-circle me-2"></i>Add Skill-->
+                        </button>
+                    </div>
+                </form>
+
+                @if (remainingSkills <= 0)
+                {
+                    <div class="alert alert-warning mt-3">
+                        <i class="fas fa-exclamation-triangle me-2"></i>
+                        You've reached the maximum number of skills for your plan.
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <!-- Skills List Section -->
+    <div class="col-lg-7">
+        <div class="card">
+            <div class="card-header">
+                <div class="d-flex align-items-center justify-content-between">
+                    <div>
+                        <i class="fas fa-list me-2 text-primary"></i>
+                        <h5 class="mb-0">Added Skills</h5>
+                    </div>
+                    <span class="badge bg-primary">@(Model.Existing?.Count() ?? 0) Total</span>
+                </div>
+            </div>
+
+            <div class="card-body">
+                @if (Model.Existing == null || !Model.Existing.Any())
+                {
+                    <div class="empty-state">
+                        <i class="fas fa-clipboard-list"></i>
+                        <h6>No skills added yet</h6>
+                        <p>Start by adding your first skill using the form on the left.</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="skills-list">
+                        @foreach (var skill in Model.Existing.OrderBy(x => x.DisplayOrder))
+                        {
+                            var importanceValue = (int)skill.Importance;
+                            var importanceText = skill.Importance switch
+                            {
+                                ImportanceLevel.NotAtAll => "Not At All",
+                                ImportanceLevel.Low => "Low",
+                                ImportanceLevel.Slightly => "Slightly",
+                                ImportanceLevel.Neutral => "Neutral",
+                                ImportanceLevel.Very => "Very",
+                                ImportanceLevel.Extremely => "Extremely",
+                                _ => skill.Importance.ToString()
+                            };
+
+                            <div class="skill-item">
+                                <div class="skill-info">
+                                    <strong>@skill.Name</strong>
+                                    <span class="importance-badge" data-importance="@importanceValue">
+                            @importanceText
+                        </span>
+                                </div>
+                                <div class="skill-actions">
+                                    <a asp-action="EditSkill" asp-route-groupId="@groupId"
+                                       asp-route-skillId="@skill.Id"
+                                       class="btn btn-outline-primary"
+                                       data-bs-toggle="tooltip"
+                                       title="Edit @skill.Name">
+                                        <i class="fas fa-edit"></i>
+                                    </a>
+                                    <a asp-action="DeleteSkill" asp-route-groupId="@groupId"
+                                       asp-route-skillId="@skill.Id"
+                                       class="btn btn-outline-danger"
+                                       data-bs-toggle="tooltip"
+                                       title="Delete @skill.Name"
+                                       onclick="return confirm('Are you sure you want to delete the skill '+@skill.Name+'?');">
+                                    <i class="fas fa-trash"></i>
+                                    </a>
+                                </div>
+                            </div>
+                        }
+                    </div>
+
+                    <!-- Optional: Summary footer -->
+                    <div class="skills-summary mt-4 pt-3 border-top">
+                        <div class="d-flex justify-content-between align-items-center text-muted small">
+                <span>
+                    <i class="fas fa-sort me-1"></i>
+                    Skills are ordered by importance
+                </span>
+                            <span>
+                    <strong>Total:</strong> @Model.Existing.Count() skills
+                </span>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <div class="card-footer">
+                <div class="d-flex justify-content-between">
+                    <a asp-action="Step1" asp-route-id="@groupId" class="btn btn-outline-secondary">
+                        <i class="fas fa-arrow-left me-2"></i>Back
+                    </a>
+                    <a asp-action="Step3_Review" asp-route-id="@groupId" 
+                       class="btn btn-primary @(Model.Existing == null || !Model.Existing.Any() ? "disabled" : "")">
+                        Review Skills <i class="fas fa-arrow-right ms-2"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Keep original scripts exactly as they were -->
+@section Scripts {
+    <script>
+        function showHelp() {
+            alert("Select a predefined skill or type your own, choose importance, then click Add. Your skills appear below.");
+        }
+        
+        function copyPredefinedToCustom() {
+            const sel = document.getElementById('predefinedSkill');
+            const box = document.getElementById('customSkill');
+            if (sel.value) box.value = sel.value;
+        }
+        
+        function prepareAdd() {
+            const name = document.getElementById('customSkill').value.trim();
+            if (!name) {
+                alert("Please select or enter a skill name.");
+                return false;
+            }
+            
+            // Grab the selected importance radio (0..5)
+            const radios = document.querySelectorAll('input[name="importance_client"]');
+            let imp = 3; // Neutral default
+            radios.forEach(r => { if (r.checked) imp = r.value; });
+
+            // Push values into the hidden inputs
+            document.getElementById('postName').value = name;
+            document.getElementById('postImportance').value = imp;
+            
+            // Show loading state
+            const btn = event.submitter;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Adding...';
+            btn.disabled = true;
+            
+            return true;
+        }
+    </script>
+}
+}

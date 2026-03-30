@@ -1,0 +1,232 @@
+@inject SignInManager<ApplicationUser> SignInManager
+@inject UserManager<ApplicationUser> UserManager
+
+@{
+  var currentDate = DateTime.UtcNow.Year;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Student Assessment | @ViewData["Title"]</title>
+
+  <link rel="icon" href="~/images/schoolselection.jpeg" type="image/png">
+  <!-- Google Font: Source Sans Pro -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Source+Sans+Pro:300,400,400i,700&display=fallback">
+  <!-- Font Awesome -->
+  <link rel="stylesheet" href="~/plugins/fontawesome-free/css/all.min.css">
+  <!-- DataTables -->
+  <link rel="stylesheet" href="~/plugins/datatables-bs4/css/dataTables.bootstrap4.min.css">
+  <link rel="stylesheet" href="~/plugins/datatables-responsive/css/responsive.bootstrap4.min.css">
+  <link rel="stylesheet" href="~/plugins/datatables-buttons/css/buttons.bootstrap4.min.css">
+  <!-- Select2 -->
+  <link rel="stylesheet" href="~/plugins/select2/css/select2.min.css">
+  <link rel="stylesheet" href="~/plugins/select2-bootstrap4-theme/select2-bootstrap4.min.css">
+  <!-- Date Range Picker CSS -->
+  <link rel="stylesheet" href="~/plugins/daterangepicker/daterangepicker.css">
+  <!-- Theme style -->
+  <link rel="stylesheet" href="~/dist/css/adminlte.min.css">
+
+  <style>
+    .page-item.active .page-link {
+      z-index: 3;
+      color: #fff;
+      background-color: #f10128;
+      border-color: #ff0000;
+    }
+
+    a {
+      color: #ff0000;
+      text-decoration: none;
+      background-color: transparent;
+    }
+  </style>
+</head>
+<body class="hold-transition sidebar-mini">
+<!-- Site wrapper -->
+<div class="wrapper">
+  <!-- Navbar -->
+  <nav class="main-header navbar navbar-expand navbar-white navbar-light">
+    <!-- Left navbar links -->
+    <ul class="navbar-nav">
+      <li class="nav-item">
+        <a class="nav-link" data-widget="pushmenu" href="#" role="button"><i class="fas fa-bars"></i></a>
+      </li>
+      <li class="nav-item d-none d-sm-inline-block">
+        <a asp-action="Index" asp-controller="College" class="nav-link">Home</a>
+      </li>
+      <li class="nav-item d-none d-sm-inline-block">
+        <a asp-action="Contact" asp-controller="Contact" class="nav-link">Contact</a>
+      </li>
+    </ul>
+
+    <!-- Right navbar links -->
+    <ul class="navbar-nav ml-auto">
+      <!-- User Dropdown Menu -->
+      <li class="nav-item dropdown">
+        @if (SignInManager.IsSignedIn(User))
+        {
+          var user = await UserManager.GetUserAsync(User);
+          <a class="nav-link" data-toggle="dropdown" href="#">
+            <i class="fas fa-user-circle"></i> @user.FirstName @user.LastName
+          </a>
+          <div class="dropdown-menu dropdown-menu-lg dropdown-menu-right">
+            <a asp-controller="Account" asp-action="Profile" class="dropdown-item">
+              <i class="fas fa-user mr-2"></i> Profile
+            </a>
+            <div class="dropdown-divider"></div>
+            <a asp-action="Logout" asp-controller="Account" class="dropdown-item dropdown-footer">Logout</a>
+          </div>
+        }
+      </li>
+    </ul>
+  </nav>
+  <!-- /.navbar -->
+
+  <!-- Main Sidebar Container -->
+  <aside class="main-sidebar sidebar-dark-primary elevation-4">
+    <!-- Brand Logo -->
+    <a href="#" class="brand-link">
+      <img src="~/images/schoolselection.jpeg" alt="AdminLTE Logo" class="brand-image" style="opacity: .8">
+      <span class="brand-text font-weight-light">.</span>
+    </a>
+
+    <!-- Sidebar -->
+    <div class="sidebar">
+      <!-- Sidebar user (optional) -->
+      <div class="user-panel mt-3 pb-3 mb-3 d-flex">
+        <div class="image">
+          <img src="~/dist/img/user2-160x160.jpg" class="img-circle elevation-2" alt="User Image">
+        </div>
+        <div class="info">
+          @if (SignInManager.IsSignedIn(User))
+          {
+            var user = await UserManager.GetUserAsync(User);
+            <a href="#" class="d-block">@user.FirstName @user.LastName</a>
+          }
+        </div>
+      </div>
+
+      <!-- Sidebar Menu -->
+      @Html.Partial("_PageMenu")
+      <!-- /.sidebar-menu -->
+    </div>
+    <!-- /.sidebar -->
+  </aside>
+
+  <!-- Content Wrapper. Contains page content -->
+  <div class="content-wrapper">
+    <section class="content-header">
+      @{
+        if (TempData["Message"] != null)
+        {
+          <div class="alert alert-success alert-dismissible" id="DIVHide" style="margin:10px">
+            <button class="close" aria-hidden="true" type="button" data-dismiss="alert">×</button>
+            <center><i class="icon fa fa-check"></i> @TempData["Message"]</center>
+          </div>
+        }
+        if (TempData["ErrorMessage"] != null)
+        {
+          <div class="alert alert-danger alert-dismissible" id="DIVHide" style="margin:10px">
+            <button class="close" aria-hidden="true" type="button" data-dismiss="alert">×</button>
+            <center><i class="icon fa fa-check"></i> @TempData["ErrorMessage"]</center>
+          </div>
+        }
+      }
+    </section>
+
+    @RenderBody()
+
+    <!-- Global Modal -->
+    <div class="modal fade" id="globalModal" role="dialog">
+      <div class="modal-dialog">
+        <div class="modal-content" id="globalModalContent">
+          <div class="modal-footer">
+            <button type="button" class="btn btn-default pull-left" data-dismiss="modal">Close</button>
+          </div>
+        </div>
+        <!-- /.modal-content -->
+      </div>
+      <!-- /.modal-dialog -->
+    </div>
+  </div>
+  <!-- /.content-wrapper -->
+
+  <footer class="main-footer">
+    <div class="float-right d-none d-sm-block">
+      <b>Version</b> 2025.06.30
+    </div>
+    <strong>Copyright &copy; @currentDate All rights reserved.</strong>
+  </footer>
+
+  <!-- Control Sidebar -->
+  <aside class="control-sidebar control-sidebar-dark">
+    <!-- Control sidebar content goes here -->
+  </aside>
+  <!-- /.control-sidebar -->
+</div>
+<!-- ./wrapper -->
+
+<!-- jQuery -->
+<script src="https://code.jquery.com/jquery-3.6.4.min.js"></script>
+<!-- Bootstrap 4 -->
+<script src="~/plugins/bootstrap/js/bootstrap.bundle.min.js"></script>
+<!-- Select2 -->
+<script src="~/plugins/select2/js/select2.full.min.js"></script>
+<!-- DataTables -->
+<script src="~/plugins/datatables/jquery.dataTables.min.js"></script>
+<script src="~/plugins/datatables-bs4/js/dataTables.bootstrap4.min.js"></script>
+<script src="~/plugins/datatables-responsive/js/dataTables.responsive.min.js"></script>
+<script src="~/plugins/datatables-buttons/js/dataTables.buttons.min.js"></script>
+<script src="~/plugins/datatables-buttons/js/buttons.bootstrap4.min.js"></script>
+<script src="~/plugins/jszip/jszip.min.js"></script>
+<script src="~/plugins/pdfmake/pdfmake.min.js"></script>
+<script src="~/plugins/pdfmake/vfs_fonts.js"></script>
+<script src="~/plugins/datatables-buttons/js/buttons.html5.min.js"></script>
+<script src="~/plugins/datatables-buttons/js/buttons.print.min.js"></script>
+<script src="~/plugins/datatables-buttons/js/buttons.colVis.min.js"></script>
+<script src="~/plugins/moment/moment.min.js"></script>
+<script src="~/plugins/daterangepicker/daterangepicker.js"></script>
+<!-- AdminLTE App -->
+<script src="~/dist/js/adminlte.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+  $(function () {
+    $("#example1").DataTable({
+      "responsive": true, "lengthChange": false, "autoWidth": false,
+      "buttons": ["copy", "csv", "excel", "pdf", "print", "colvis"]
+    }).buttons().container().appendTo('#example1_wrapper .col-md-6:eq(0)');
+    $('#example2').DataTable({
+      "paging": true,
+      "lengthChange": false,
+      "searching": false,
+      "ordering": true,
+      "info": true,
+      "autoWidth": false,
+      "responsive": true
+    });
+  });
+
+  $(document).ready(function () {
+    setTimeout(function () {
+      $('#DIVHide').fadeOut('slow');
+    }, 5000); // Hides after 5 seconds
+  });
+
+  $(function () {
+    // Initialize Select2 Elements
+    $('.select2').select2();
+
+    // Initialize Select2 Elements with Bootstrap4 theme
+    $('.select2bs4').select2({
+      theme: 'bootstrap4'
+    });
+  });
+</script>
+
+@RenderSection("Scripts", required: false)
+
+</body>
+</html>

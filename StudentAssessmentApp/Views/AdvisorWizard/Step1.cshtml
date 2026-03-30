@@ -1,0 +1,151 @@
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@model StudentAssessmentApp.ViewModels.GroupCreateVm
+@{
+    ViewData["Title"] = "Create Assessment Group - Step 1";
+    Layout = "_BackendLayout";
+    var currentYear = DateTime.Today.Year;
+}
+
+<div class="page-header">
+    <h1 class="page-title">Create Assessment Group</h1>
+    <div class="page-breadcrumb">
+        <span class="breadcrumb-item">
+            <a asp-controller="Dashboard" asp-action="Index">Dashboard</a>
+        </span>
+        <i class="fas fa-chevron-right" style="font-size: 0.8rem;"></i>
+        <span class="breadcrumb-item">
+            <a asp-controller="Groups" asp-action="Index">Groups</a>
+        </span>
+        <i class="fas fa-chevron-right" style="font-size: 0.8rem;"></i>
+        <span class="breadcrumb-item active">Create Group</span>
+    </div>
+</div>
+
+<!-- Wizard Progress -->
+<div class="wizard-progress">
+    <div class="progress-steps">
+        <div class="progress-step active">
+            <span>1</span>
+            <span class="step-label">Group Info</span>
+        </div>
+        <div class="progress-step">
+            <span>2</span>
+            <span class="step-label">Skills</span>
+        </div>
+        <div class="progress-step">
+            <span>3</span>
+            <span class="step-label">Review</span>
+        </div>
+        <div class="progress-step">
+            <span>4</span>
+            <span class="step-label">Import</span>
+        </div>
+        <div class="progress-step">
+            <span>5</span>
+            <span class="step-label">Complete</span>
+        </div>
+    </div>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card animate__animated animate__fadeInUp">
+            <div class="card-header">
+                <div class="d-flex align-items-center">
+                    <i class="fas fa-users me-2 text-primary"></i>
+                    <h5 class="mb-0">Group Information</h5>
+                </div>
+            </div>
+            
+            <div class="card-body">
+                <form asp-controller="AdvisorWizard" asp-action="Step1" method="post">
+                    @Html.AntiForgeryToken()
+                    
+                    <div class="alert alert-info mb-4">
+                        <div class="d-flex">
+                            <i class="fas fa-info-circle me-3 fs-4"></i>
+                            <div>
+                                <strong>Let's get started!</strong> Create a group to begin assessing your students. 
+                                You'll be able to customize skills and invite students in the following steps.
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label asp-for="Name" class="form-label">
+                            <i class="fas fa-tag"></i> Group/Class Name
+                        </label>
+                        <input asp-for="Name" class="form-control form-control-lg" 
+                               placeholder="e.g., Class of @currentYear - Junior Year" 
+                               required />
+                        <span asp-validation-for="Name" class="text-danger"></span>
+                        <div class="form-text">Choose a descriptive name that helps identify this group.</div>
+                    </div>
+
+                    <div class="form-group">
+                        <label asp-for="Description" class="form-label">
+                            <i class="fas fa-align-left"></i> Description (Optional)
+                        </label>
+                        <textarea asp-for="Description" class="form-control" rows="3" 
+                                  placeholder="Add any notes about this group..."></textarea>
+                        <span asp-validation-for="Description" class="text-danger"></span>
+                    </div>
+
+                    <div class="form-group">
+                        <label asp-for="TargetMonths" class="form-label">
+                            <i class="fas fa-calendar-alt"></i> Assessment Period
+                        </label>
+                        <div class="input-group">
+                            <input type="number" asp-for="TargetMonths" class="form-control" 
+                                   min="1" max="60" value="12" />
+                            <span class="input-group-text">months</span>
+                        </div>
+                        <div class="form-text">
+                            <i class="fas fa-clock me-1"></i>
+                            Default is 12 months. This helps track progress over time.
+                        </div>
+                        <span asp-validation-for="TargetMonths" class="text-danger"></span>
+                    </div>
+
+                    <!-- Quick tips card -->
+                    <div class="bg-light p-3 rounded-3 mb-4">
+                        <h6 class="mb-2"><i class="fas fa-lightbulb text-warning me-2"></i>Quick Tips:</h6>
+                        <ul class="small text-muted mb-0">
+                            <li>Use clear naming convention like "Course Name - Semester Year"</li>
+                            <li>You can always edit group details later</li>
+                            <li>Assessment period helps track student progress over time</li>
+                        </ul>
+                    </div>
+
+                    <div class="d-flex justify-content-between mt-4">
+                        <a asp-controller="Groups" asp-action="Index" class="btn btn-outline-secondary">
+                            <i class="fas fa-times me-2"></i>Cancel
+                        </a>
+                        <button type="submit" class="btn btn-primary btn-lg" id="submitBtn">
+                            <i class="fas fa-arrow-right me-2"></i>Continue to Skills
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // Form validation enhancement
+        document.querySelector('form').addEventListener('submit', function(e) {
+            const groupName = document.getElementById('Name').value.trim();
+            if (!groupName) {
+                e.preventDefault();
+                alert('Please enter a group name before proceeding.');
+                return;
+            }
+            
+            // Show loading state
+            const btn = document.getElementById('submitBtn');
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Saving...';
+            btn.disabled = true;
+        });
+    </script>
+}

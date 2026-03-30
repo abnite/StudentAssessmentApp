@@ -1,0 +1,211 @@
+@{
+    ViewBag.Title = "Add New User";
+    Layout = "_BackendLayout";
+}
+
+<div class="page-header">
+    <h1 class="page-title">Add New User</h1>
+    <div class="page-breadcrumb">
+        <span class="breadcrumb-item">
+            <a asp-controller="Dashboard" asp-action="Index">Dashboard</a>
+        </span>
+        <i class="fas fa-chevron-right"></i>
+        <span class="breadcrumb-item">
+            <a asp-controller="Account" asp-action="RegisteredUsers">Users</a>
+        </span>
+        <i class="fas fa-chevron-right"></i>
+        <span class="breadcrumb-item active">Add User</span>
+    </div>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <!-- Info Card -->
+        <div class="info-card mb-4">
+            <div class="d-flex align-items-center">
+                <div class="info-icon">
+                    <i class="fas fa-info-circle"></i>
+                </div>
+                <div class="info-content">
+                    <h6 class="mb-1">Creating a New User</h6>
+                    <p class="mb-0 text-muted small">
+                        The user will receive an email invitation to set up their password and complete their registration.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Form Card -->
+        <div class="card">
+            <div class="card-header">
+                <div class="d-flex align-items-center">
+                    <i class="fas fa-user-plus me-2 text-success"></i>
+                    <h5 class="mb-0">User Information</h5>
+                </div>
+            </div>
+            
+            <div class="card-body">
+                <form asp-action="Create" asp-controller="Account" method="post">
+                    @Html.AntiForgeryToken()
+
+                    <div class="row">
+                        <!-- Left Column -->
+                        <div class="col-md-6">
+                            <div class="form-group">
+                                <label class="form-label">
+                                    <i class="fas fa-user me-1"></i>First Name
+                                </label>
+                                <input class="form-control" type="text" name="FirstName" 
+                                       placeholder="Enter first name" required />
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label">
+                                    <i class="fas fa-user me-1"></i>Last Name
+                                </label>
+                                <input class="form-control" type="text" name="LastName" 
+                                       placeholder="Enter last name" required />
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label">
+                                    <i class="fas fa-envelope me-1"></i>Email Address
+                                </label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-white">
+                                        <i class="fas fa-at text-muted"></i>
+                                    </span>
+                                    <input class="form-control" type="email" name="Email" 
+                                           placeholder="user@example.com" required />
+                                </div>
+                                <small class="text-muted">The user will receive an invitation at this email</small>
+                            </div>
+                        </div>
+
+                        <!-- Right Column -->
+                        <div class="col-md-6">
+                            <div class="form-group">
+                                <label class="form-label">
+                                    <i class="fas fa-venus-mars me-1"></i>Gender
+                                </label>
+                                <select class="form-select" name="Gender">
+                                    <option value="">Select Gender</option>
+                                    <option value="Male">Male</option>
+                                    <option value="Female">Female</option>
+                                    <option value="Other">Other</option>
+                                    <option value="PreferNotToSay">Prefer not to say</option>
+                                </select>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label">
+                                    <i class="fas fa-globe me-1"></i>Country
+                                </label>
+                                <select class="form-select" name="Country">
+                                    <option value="">Select Country</option>
+                                    <option value="United States">United States</option>
+                                    <option value="Canada">Canada</option>
+                                    <option value="United Kingdom">United Kingdom</option>
+                                    <option value="Australia">Australia</option>
+                                    <option value="Other">Other</option>
+                                </select>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label">
+                                    <i class="fas fa-phone me-1"></i>Phone Number
+                                </label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-white">
+                                        <i class="fas fa-phone-alt text-muted"></i>
+                                    </span>
+                                    <input class="form-control" type="tel" name="PhoneNumber" 
+                                           placeholder="+1 (555) 000-0000" />
+                                </div>
+                                <small class="text-muted">Optional</small>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Role Selection -->
+                    <div class="form-group mt-3">
+                        <label class="form-label">
+                            <i class="fas fa-tag me-1"></i>User Role
+                        </label>
+                        <div class="role-grid">
+                            <label class="role-option">
+                                <input type="radio" name="Role" value="Student" checked />
+                                <span class="role-card">
+                                    <i class="fas fa-user-graduate text-primary"></i>
+                                    <strong>Student</strong>
+                                    <small>Can complete assessments and view feedback</small>
+                                </span>
+                            </label>
+                            
+                            <label class="role-option">
+                                <input type="radio" name="Role" value="Advisor" />
+                                <span class="role-card">
+                                    <i class="fas fa-chalkboard-teacher text-success"></i>
+                                    <strong>Advisor</strong>
+                                    <small>Can create groups and review assessments</small>
+                                </span>
+                            </label>
+                            
+                            <label class="role-option">
+                                <input type="radio" name="Role" value="Admin" />
+                                <span class="role-card">
+                                    <i class="fas fa-crown text-warning"></i>
+                                    <strong>Admin</strong>
+                                    <small>Full system access and user management</small>
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Send Invitation Option -->
+                    <div class="form-group mt-4">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="SendInvitation" 
+                                   id="sendInvitation" checked value="true" />
+                            <label class="form-check-label" for="sendInvitation">
+                                <strong>Send invitation email</strong>
+                                <span class="d-block text-muted small">
+                                    The user will receive an email with instructions to set up their account
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Form Actions -->
+                    <div class="form-actions mt-4">
+                        <div class="d-flex gap-3 justify-content-end">
+                            <a asp-action="RegisteredUsers" asp-controller="Account" 
+                               class="btn btn-outline-secondary">
+                                <i class="fas fa-times me-2"></i>Cancel
+                            </a>
+                            <button type="submit" class="btn btn-success">
+                                <i class="fas fa-user-plus me-2"></i>Create User
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Additional Notes -->
+        <div class="notes-card mt-4">
+            <div class="d-flex align-items-start">
+                <i class="fas fa-lightbulb text-warning me-3 mt-1"></i>
+                <div>
+                    <h6 class="mb-1">About User Creation</h6>
+                    <ul class="small text-muted mb-0">
+                        <li>Users will receive an email to set their password and complete registration</li>
+                        <li>Student accounts can only access their own assessments</li>
+                        <li>Advisor accounts can create groups and review student submissions</li>
+                        <li>Admin accounts have full system access including user management</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

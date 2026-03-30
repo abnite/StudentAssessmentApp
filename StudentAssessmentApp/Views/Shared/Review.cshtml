@@ -1,0 +1,30 @@
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@model StudentAssessmentApp.ViewModels.ReviewVm
+<h3>@Model.GroupName – Review: @Model.StudentName</h3>
+<form asp-action="Save" method="post">
+    <input type="hidden" asp-for="StudentAssessmentId"/>
+    <table class="table">
+        <thead><tr><th>Skill</th><th>Importance</th><th>Current</th><th>Target</th><th>Advice</th></tr></thead>
+        <tbody>
+        @for (int i=0;i<Model.Ratings.Count;i++){
+            var skillKey = Model.Ratings[i].SkillName.Replace(" ","_");
+            <tr>
+                <td>@Model.Ratings[i].SkillName</td>
+                <td>@Model.Ratings[i].Importance</td>
+                <td>@Model.Ratings[i].Current</td>
+                <td>@Model.Ratings[i].Target</td>
+                <td><input class="form-control" name="PerSkillNotes[@skillKey]" placeholder="Your coaching notes"/></td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    <div class="mb-3">
+        <label class="form-label">Overall Comments</label>
+        <textarea asp-for="OverallComments" class="form-control" rows="5"></textarea>
+    </div>
+    <button class="btn btn-primary">Save Feedback</button>
+</form>
+<form asp-action="Complete" method="post" class="mt-2">
+    <input type="hidden" name="id" value="@Model.StudentAssessmentId"/>
+    <button class="btn btn-success">Complete Review</button>
+</form>

@@ -1,0 +1,539 @@
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@model StudentAssessmentApp.ViewModels.InviteUploadVm
+
+@{
+    ViewData["Title"] = "Import Recipients - Step 4";
+    Layout = "_BackendLayout";
+    var groupName = ViewBag.GroupName as string ?? "Unnamed Group";
+    var placeholderMsg = @"Good afternoon,
+
+You've been invited to complete the Student Skills Assessment for our upcoming advising session. 
+Please use the link in the email to complete your self-assessment by the due date.
+
+Thank you!";
+}
+
+<div class="page-header">
+    <h1 class="page-title">Import Recipients</h1>
+    <div class="page-breadcrumb">
+        <span class="breadcrumb-item">
+            <a asp-controller="Dashboard" asp-action="Index">Dashboard</a>
+        </span>
+        <i class="fas fa-chevron-right"></i>
+        <span class="breadcrumb-item">
+            <a asp-controller="AdvisorWizard" asp-action="Step1" asp-route-id="@Model.GroupId">@groupName</a>
+        </span>
+        <i class="fas fa-chevron-right"></i>
+        <span class="breadcrumb-item active">Import</span>
+    </div>
+</div>
+
+<!-- Wizard Progress -->
+<div class="wizard-progress">
+    <div class="progress-steps">
+        <div class="progress-step completed">
+            <span><i class="fas fa-check"></i></span>
+            <span class="step-label">Group Info</span>
+        </div>
+        <div class="progress-step completed">
+            <span><i class="fas fa-check"></i></span>
+            <span class="step-label">Skills</span>
+        </div>
+        <div class="progress-step completed">
+            <span><i class="fas fa-check"></i></span>
+            <span class="step-label">Review</span>
+        </div>
+        <div class="progress-step active">
+            <span>4</span>
+            <span class="step-label">Import</span>
+        </div>
+        <div class="progress-step">
+            <span>5</span>
+            <span class="step-label">Send</span>
+        </div>
+    </div>
+</div>
+
+<!-- Stats Cards -->
+<div class="row mb-4">
+    <div class="col-md-4">
+        <div class="stat-card bg-info">
+            <div class="stat-icon">
+                <i class="fas fa-file-csv"></i>
+            </div>
+            <div class="stat-details">
+                <span class="stat-label">Step 4 of 5</span>
+                <span class="stat-value">Import</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card border-0 shadow-sm bg-gradient-primary-soft animate__animated animate__fadeInDown">
+                <div class="card-body p-4">
+                    <div class="row align-items-center">
+                        <div class="col-md-8">
+                            <div class="d-flex align-items-start gap-3">
+                                <div class="alternative-icon">
+                                    <i class="fas fa-link"></i>
+                                </div>
+                                <div>
+                                    <h5 class="mb-2">
+                                        <i class="fas fa-lightbulb text-warning me-2"></i>
+                                        Don't need individual email invitations?
+                                    </h5>
+                                    <p class="mb-0 text-muted">
+                                        Skip the CSV import and generate a <strong>shareable join link</strong> instead.
+                                        Post it in your LMS, send it in a group email, or share it however you like —
+                                        students click the link and self-enroll.
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-4 text-md-end mt-3 mt-md-0">
+                            <a asp-action="GroupDetail" asp-controller="Dashboard"
+                               asp-route-id="@Model.GroupId"
+                               class="btn btn-primary btn-lg px-4">
+                                <i class="fas fa-magic me-2"></i>Generate Join Link
+                            </a>
+                            <div class="small text-muted mt-2">
+                                No emails needed
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <!-- Left Column: Import Form -->
+    <div class="col-lg-7">
+        <div class="card animate__animated animate__fadeInLeft">
+            <div class="card-header">
+                <div class="d-flex align-items-center">
+                    <i class="fas fa-upload me-2 text-primary"></i>
+                    <h5 class="mb-0">Upload CSV File</h5>
+                </div>
+            </div>
+            
+            <div class="card-body">
+                <div class="alert alert-info mb-4">
+                    <div class="d-flex">
+                        <i class="fas fa-info-circle me-3 fs-4"></i>
+                        <div>
+                            <strong>Ready to invite students!</strong> Upload a CSV file with student emails. 
+                            You can also add recipients manually after importing.
+                        </div>
+                    </div>
+                </div>
+
+                <form id="importForm" asp-action="Step4_Import" method="post" enctype="multipart/form-data">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" asp-for="GroupId" />
+
+                    <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+
+                    <!-- Message Template -->
+                    <div class="form-group">
+                        <label asp-for="DefaultMessage" class="form-label">
+                            <i class="fas fa-envelope me-1"></i> Invitation Message Template
+                        </label>
+                        <textarea asp-for="DefaultMessage" class="form-control" rows="5" placeholder="@placeholderMsg"></textarea>
+                        <span asp-validation-for="DefaultMessage" class="text-danger"></span>
+                        <div class="form-text">
+                            <i class="fas fa-info-circle me-1"></i>
+                            Each student will receive this message with their unique assessment link.
+                        </div>
+                    </div>
+
+                    <!-- File Upload Area -->
+                    <div class="form-group">
+                        <label class="form-label">
+                            <i class="fas fa-file-upload me-1"></i> CSV File
+                        </label>
+                        
+                        <div id="dropArea" class="upload-area">
+                            <div class="upload-icon">
+                                <i class="fas fa-cloud-upload-alt"></i>
+                            </div>
+                            <h6>Drag & drop your CSV file here</h6>
+                            <p class="text-muted mb-3">or</p>
+                            <label for="csvInput" class="btn btn-outline-primary">
+                                <i class="fas fa-folder-open me-2"></i>Browse Files
+                            </label>
+                            <input id="csvInput" asp-for="Csv" type="file" accept=".csv" class="d-none" />
+                            <div id="fileInfo" class="file-info mt-3"></div>
+                            <span asp-validation-for="Csv" class="text-danger d-block mt-2"></span>
+                        </div>
+                    </div>
+
+                    <!-- Action Buttons -->
+                    <div class="d-flex flex-wrap gap-3 mt-4">
+                        <button id="btnImport" class="btn btn-primary btn-lg" type="submit" disabled>
+                            <i class="fas fa-upload me-2"></i>Import CSV
+                        </button>
+                        
+                        <a asp-action="Step4_AddRecipients" asp-route-id="@Model.GroupId" 
+                           class="btn btn-outline-primary btn-lg">
+                            <i class="fas fa-pen me-2"></i>Manual Entry
+                        </a>
+                        
+                        <a asp-action="Step3_Review" asp-route-id="@Model.GroupId" 
+                           class="btn btn-outline-secondary">
+                            <i class="fas fa-arrow-left me-2"></i>Back
+                        </a>
+                    </div>
+                </form>
+            </div>
+
+            <div class="card-footer">
+                <div class="d-flex align-items-center text-muted small">
+                    <i class="fas fa-shield-alt me-2 text-success"></i>
+                    <span>We validate emails and prevent duplicates automatically.</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column: Help & Format -->
+    <div class="col-lg-5">
+        <div class="card animate__animated animate__fadeInRight">
+            <div class="card-header">
+                <div class="d-flex align-items-center">
+                    <i class="fas fa-question-circle me-2 text-info"></i>
+                    <h5 class="mb-0">CSV Format Guide</h5>
+                </div>
+            </div>
+            
+            <div class="card-body">
+                <div class="format-guide">
+                    <h6 class="mb-3">Required Columns:</h6>
+                    <div class="guide-section mb-4">
+                        <div class="guide-item">
+                            <code class="badge bg-primary">Email</code>
+                            <span class="text-muted ms-2">(required) - Student's email address</span>
+                        </div>
+                    </div>
+
+                    <h6 class="mb-3">Optional Columns:</h6>
+                    <div class="guide-section mb-4">
+                        <div class="guide-item">
+                            <code class="badge bg-info">FirstName</code>
+                            <span class="text-muted ms-2">Student's first name</span>
+                        </div>
+                        <div class="guide-item">
+                            <code class="badge bg-info">LastName</code>
+                            <span class="text-muted ms-2">Student's last name</span>
+                        </div>
+                        <div class="guide-item">
+                            <code class="badge bg-info">Message</code>
+                            <span class="text-muted ms-2">Personalized message (overrides template)</span>
+                        </div>
+                    </div>
+
+                    <h6 class="mb-3">Example Format:</h6>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Email</th>
+                                    <th>FirstName</th>
+                                    <th>LastName</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td>jane.doe@school.edu</td>
+                                    <td>Jane</td>
+                                    <td>Doe</td>
+                                </tr>
+                                <tr>
+                                    <td>john.smith@school.edu</td>
+                                    <td>John</td>
+                                    <td>Smith</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="border mt-3">
+                        <div class="d-flex">
+                            <i class="fas fa-download me-3 text-primary"></i>
+                            <div>
+                                <small class="text-muted d-block mb-2">Download a template to get started:</small>
+                                <form method="post" asp-action="DownloadInviteTemplate">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn btn-sm btn-outline-primary">
+                                        <i class="fas fa-file-csv me-2"></i>Download Template
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <hr class="my-4">
+            </div>
+
+            <div class="card-footer bg-light">
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="small text-muted">
+                        <i class="fas fa-clock me-1"></i>
+                        Import typically takes a few seconds
+                    </span>
+                    <span class="badge bg-info">CSV Only</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Next Step Hint -->
+<div class="row mt-4">
+    <div class="col-12">
+        <div class="next-step-hint">
+            <i class="fas fa-arrow-right"></i>
+            <span>After importing, you'll be able to review recipients and send invitations.</span>
+        </div>
+    </div>
+</div>
+
+<style>
+    /* Upload Area Styling */
+    .upload-area {
+        border: 3px dashed var(--gray-300);
+        border-radius: 20px;
+        padding: 3rem 2rem;
+        text-align: center;
+        background: var(--gray-50);
+        transition: all 0.3s ease;
+        cursor: pointer;
+    }
+
+    .upload-area:hover {
+        border-color: var(--primary);
+        background: var(--primary-soft);
+    }
+
+    .upload-area.border-primary {
+        border-color: var(--primary);
+        background: var(--primary-soft);
+    }
+
+    .upload-icon {
+        width: 80px;
+        height: 80px;
+        background: white;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin: 0 auto 1.5rem;
+        box-shadow: var(--shadow);
+    }
+
+    .upload-icon i {
+        font-size: 2.5rem;
+        color: var(--primary);
+    }
+
+    .file-info {
+        padding: 0.5rem 1rem;
+        background: white;
+        border-radius: 40px;
+        display: inline-block;
+        font-weight: 500;
+        color: var(--primary);
+    }
+
+    /* Guide Section */
+    .guide-section {
+        background: var(--gray-50);
+        border-radius: 12px;
+        padding: 1rem;
+    }
+
+    .guide-item {
+        display: flex;
+        align-items: center;
+        padding: 0.5rem;
+        border-bottom: 1px solid var(--gray-200);
+    }
+
+    .guide-item:last-child {
+        border-bottom: none;
+    }
+
+    .tip-list {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+    }
+
+    .tip-list li {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.75rem;
+        margin-bottom: 1rem;
+        font-size: 0.95rem;
+        color: var(--gray-600);
+    }
+
+    .tip-list li i {
+        margin-top: 0.2rem;
+    }
+
+    /* Next Step Hint */
+    .next-step-hint {
+        background: linear-gradient(135deg, #667eea10 0%, #764ba210 100%);
+        border-radius: 50px;
+        padding: 1rem 2rem;
+        text-align: center;
+        color: var(--primary);
+        font-weight: 500;
+    }
+
+    .next-step-hint i {
+        margin-right: 0.5rem;
+        animation: bounceRight 1s infinite;
+    }
+
+    @@keyframes bounceRight {
+        0%, 100% { transform: translateX(0); }
+        50% { transform: translateX(5px); }
+    }
+
+    /* Stat Cards */
+    .stat-card {
+        border-radius: 16px;
+        padding: 1.5rem;
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        color: white;
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+        transition: all 0.3s ease;
+        height: 100%;
+    }
+
+    .stat-card.bg-info {
+        background: linear-gradient(135deg, #06b6d4 0%, #0891b2 100%);
+    }
+
+    .stat-card.bg-primary {
+        background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+    }
+
+    .stat-card.bg-success {
+        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    }
+
+    .stat-icon {
+        width: 60px;
+        height: 60px;
+        background: rgba(255, 255, 255, 0.2);
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 2rem;
+    }
+
+    .stat-details {
+        flex: 1;
+    }
+
+    .stat-label {
+        font-size: 0.85rem;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        opacity: 0.9;
+        display: block;
+        margin-bottom: 0.25rem;
+    }
+
+    .stat-value {
+        font-size: 1.5rem;
+        font-weight: 700;
+        line-height: 1.2;
+        display: block;
+    }
+</style>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        (function() {
+            const dropArea = document.getElementById('dropArea');
+            const fileInput = document.getElementById('csvInput');
+            const fileInfo = document.getElementById('fileInfo');
+            const importBtn = document.getElementById('btnImport');
+
+            function formatFileSize(bytes) {
+                if (bytes === 0) return '0 Bytes';
+                const k = 1024;
+                const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+                const i = Math.floor(Math.log(bytes) / Math.log(k));
+                return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+            }
+
+            function updateFileInfo(file) {
+                if (file) {
+                    const isValid = file.name.toLowerCase().endsWith('.csv');
+                    if (isValid) {
+                        fileInfo.innerHTML = `
+                            <i class="fas fa-check-circle text-success me-2"></i>
+                            ${file.name} (${formatFileSize(file.size)})
+                        `;
+                        importBtn.disabled = false;
+                    } else {
+                        fileInfo.innerHTML = `
+                            <i class="fas fa-exclamation-circle text-danger me-2"></i>
+                            Please select a CSV file
+                        `;
+                        importBtn.disabled = true;
+                    }
+                } else {
+                    fileInfo.innerHTML = '';
+                    importBtn.disabled = true;
+                }
+            }
+
+            // Click to upload
+            dropArea.addEventListener('click', () => fileInput.click());
+
+            // Drag & drop events
+            dropArea.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                dropArea.classList.add('border-primary');
+            });
+
+            dropArea.addEventListener('dragleave', () => {
+                dropArea.classList.remove('border-primary');
+            });
+
+            dropArea.addEventListener('drop', (e) => {
+                e.preventDefault();
+                dropArea.classList.remove('border-primary');
+                
+                if (e.dataTransfer.files.length) {
+                    fileInput.files = e.dataTransfer.files;
+                    updateFileInfo(e.dataTransfer.files[0]);
+                }
+            });
+
+            // File input change
+            fileInput.addEventListener('change', () => {
+                updateFileInfo(fileInput.files[0]);
+            });
+
+            // Form submit loading state
+            document.getElementById('importForm').addEventListener('submit', function() {
+                importBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Importing...';
+                importBtn.disabled = true;
+            });
+        })();
+    </script>
+}

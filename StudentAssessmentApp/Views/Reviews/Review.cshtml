@@ -1,0 +1,1280 @@
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@using Newtonsoft.Json
+@model StudentAssessmentApp.ViewModels.ReviewVm
+
+@{
+    ViewData["Title"] = "Review Assessment";
+    Layout = "_BackendLayout";
+
+    var total = Model?.Ratings?.Count ?? 0;
+    var student = string.IsNullOrWhiteSpace(Model.StudentName) ? "Student" : Model.StudentName;
+    var targetText = Model.TargetMonths switch
+    {
+        0 or 12 => "12 months",
+        1 => "1 month",
+        _ => $"{Model.TargetMonths} months"
+    };
+    
+    // Feedback is considered "saved" if comments, per-skill notes, OR at least one advisor score exists
+    var hasSavedFeedback = !string.IsNullOrWhiteSpace(Model.OverallComments) ||
+                           (Model.PerSkillNotes != null && Model.PerSkillNotes.Any()) ||
+                           (Model.Ratings != null && Model.Ratings.Any(r => r.AdvisorScore.HasValue));
+    // Complete is only allowed when every skill has an advisor score saved
+    var allScoresSet = Model.Ratings != null && Model.Ratings.Any() &&
+                       Model.Ratings.All(r => r.AdvisorScore.HasValue);
+    var scoredCount  = Model.Ratings?.Count(r => r.AdvisorScore.HasValue) ?? 0;
+    var totalSkills  = Model.Ratings?.Count ?? 0;
+    var metCount     = Model.Ratings?.Count(r => r.AdvisorScore.HasValue && r.AdvisorScore.Value >= r.Target) ?? 0;
+}
+
+<!-- Success Toast Notification -->
+<div class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 1100;">
+    <div id="successToast" class="toast align-items-center text-white bg-success border-0" role="alert" aria-live="assertive" aria-atomic="true">
+        <div class="d-flex">
+            <div class="toast-body">
+                <i class="fas fa-check-circle me-2"></i> Feedback saved successfully!
+            </div>
+            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+        </div>
+    </div>
+</div>
+
+<div class="page-header">
+    <h1 class="page-title">Advisor Review</h1>
+    <div class="page-breadcrumb">
+        <span class="breadcrumb-item">
+            <a asp-controller="Dashboard" asp-action="Index">Dashboard</a>
+        </span>
+        <i class="fas fa-chevron-right"></i>
+        <span class="breadcrumb-item">
+            <a asp-controller="Reviews" asp-action="AllPending">Pending Reviews</a>
+        </span>
+        <i class="fas fa-chevron-right"></i>
+        <span class="breadcrumb-item active">Review</span>
+    </div>
+</div>
+
+
+<!-- Interim Review Navigation — shown unless final has already started -->
+@if (Model.AssessmentStatus == AssessmentStatus.Submitted ||
+     Model.AssessmentStatus == AssessmentStatus.InterimInProgress ||
+     Model.AssessmentStatus == AssessmentStatus.InterimCompleted ||
+     Model.AssessmentStatus == AssessmentStatus.InterimSentToStudent)
+{
+    <div class="alert alert-info d-flex align-items-center justify-content-between mb-4 py-2">
+        <div>
+            <i class="fas fa-hourglass-half me-2"></i>
+            <strong>Interim Review available.</strong>
+            You can score this student mid-semester before the final review.
+            @if (Model.InterimReviewedAtUtc.HasValue)
+            {
+                <span class="ms-2 text-success">
+                    <i class="fas fa-check-circle me-1"></i>Saved @Model.InterimReviewedAtUtc.Value.ToString("MMM d")
+                    @if (Model.InterimSentAtUtc.HasValue) { <span>· Sent @Model.InterimSentAtUtc.Value.ToString("MMM d")</span> }
+                </span>
+            }
+        </div>
+        <a asp-controller="Reviews" asp-action="InterimReview" asp-route-id="@Model.StudentAssessmentId"
+           class="btn btn-sm btn-info text-white ms-3 flex-shrink-0">
+            <i class="fas fa-hourglass-half me-1"></i>
+            @(Model.InterimReviewedAtUtc.HasValue ? "Edit Interim Review" : "Start Interim Review")
+        </a>
+    </div>
+}
+
+<!-- Student Info Banner -->
+<div class="student-banner mb-4">
+    <div class="row align-items-center">
+        <div class="col-md-8">
+            <div class="d-flex align-items-center">
+                <div class="student-avatar-large me-3">
+                    @{
+                        var initials = "?";
+                        if (!string.IsNullOrEmpty(student))
+                        {
+                            var nameParts = student.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                            if (nameParts.Length >= 2)
+                            {
+                                initials = nameParts[0][0].ToString() + nameParts[1][0].ToString();
+                            }
+                            else if (nameParts.Length == 1 && nameParts[0].Length > 0)
+                            {
+                                initials = nameParts[0][0].ToString();
+                            }
+                        }
+                    }
+                    @initials.ToUpper()
+                </div>
+                <div>
+                    <h2>@student</h2>
+                    <p class="mb-0">
+                        <i class="fas fa-users me-2"></i>@Model.GroupName •
+                        <i class="fas fa-calendar-alt me-2 ms-2"></i>Target: @targetText
+                    </p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4 text-md-end">
+            <span class="review-badge">
+                <i class="fas fa-clock me-2"></i>Pending Review
+            </span>
+        </div>
+    </div>
+</div>
+
+<!-- Stats Cards -->
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="stat-card bg-info">
+            <div class="stat-icon">
+                <i class="fas fa-chart-line"></i>
+            </div>
+            <div class="stat-details">
+                <span class="stat-label">Avg Current</span>
+                <span class="stat-value" id="avgCurrent">—</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="stat-card bg-primary">
+            <div class="stat-icon">
+                <i class="fas fa-bullseye"></i>
+            </div>
+            <div class="stat-details">
+                <span class="stat-label">Avg Target</span>
+                <span class="stat-value" id="avgTarget">—</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="stat-card bg-warning">
+            <div class="stat-icon">
+                <i class="fas fa-arrows-alt-h"></i>
+            </div>
+            <div class="stat-details">
+                <span class="stat-label">Avg Gap</span>
+                <span class="stat-value" id="avgGap">—</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="stat-card bg-success">
+            <div class="stat-icon">
+                <i class="fas fa-star"></i>
+            </div>
+            <div class="stat-details">
+                <span class="stat-label">Avg Advisor Score</span>
+                <span class="stat-value" id="avgAdvisor">—</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Review Form -->
+<form asp-action="Save" method="post" id="reviewForm">
+    @Html.AntiForgeryToken()
+    <input type="hidden" asp-for="StudentAssessmentId" />
+
+    <!-- Skill Cards -->
+    <div class="row g-4 mb-4">
+        @for (var i = 0; i < Model.Ratings.Count; i++)
+        {
+            var rating = Model.Ratings[i];
+            // BUG FIX: use SkillId as key (consistent with ReadOnly + interim forms)
+            var safeKey = rating.SkillId;
+            var importanceClass = rating.Importance switch
+            {
+                ImportanceLevel.Extremely => "critical",
+                ImportanceLevel.Very      => "very-important",
+                ImportanceLevel.Neutral   => "important",
+                ImportanceLevel.Slightly  => "moderate",
+                ImportanceLevel.Low       => "slight",
+                ImportanceLevel.NotAtAll  => "slight",   // lowest level — same styling as Low
+                _                         => "slight"    // catch-all for any future values
+            };
+            var savedScore    = rating.AdvisorScore;
+            var metTarget     = savedScore.HasValue && savedScore.Value >= rating.Target;
+            var metTargetClass = !savedScore.HasValue ? "pending" : (metTarget ? "met" : "not-met");
+            var metTargetText  = !savedScore.HasValue ? "Pending Score"
+                                 : (metTarget ? "✓ Target Met" : "✗ Target Not Met");
+
+            <div class="col-12">
+                <div class="review-card">
+                    <div class="review-card-header">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div class="skill-title">
+                                <h4>@rating.SkillName</h4>
+                                <span class="importance-badge @importanceClass">
+                                    @rating.Importance
+                                </span>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="target-outcome-badge @metTargetClass" id="outcomeBadge_@i">
+                                    @metTargetText
+                                </span>
+                                <div class="skill-order badge bg-light text-dark">
+                                    Skill @(i + 1) of @total
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="review-card-body">
+                        <div class="row">
+                            <!-- Student Ratings -->
+                            <div class="col-md-7">
+                                <div class="ratings-display">
+                                    <div class="rating-item">
+                                        <span class="rating-label">Student's Current</span>
+                                        <div class="rating-value-display">
+                                            <span class="value-circle">@rating.Current</span>
+                                            <div class="rating-scale">
+                                                @for (int j = 1; j <= 5; j++)
+                                                {
+                                                    <span class="scale-dot @(j <= rating.Current ? "filled" : "")"></span>
+                                                }
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="rating-item">
+                                        <span class="rating-label">Student's Target</span>
+                                        <div class="rating-value-display">
+                                            <span class="value-circle target">@rating.Target</span>
+                                            <div class="rating-scale">
+                                                @for (int j = 1; j <= 5; j++)
+                                                {
+                                                    <span class="scale-dot @(j <= rating.Target ? "filled target" : "")"></span>
+                                                }
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="rating-item">
+                                        <span class="rating-label">Growth Gap</span>
+                                        <div class="gap-display">
+                                            <span class="gap-value @((rating.Target - rating.Current) > 0 ? "positive" : "neutral")">
+                                                @(rating.Target - rating.Current > 0 ? "+" : "")@(rating.Target - rating.Current)
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Advisor Assessment -->
+                            <div class="col-md-5">
+                                <!-- Hidden binding inputs -->
+                                <input type="hidden" name="AdvisorScores[@i].SkillId" value="@rating.SkillId" />
+
+                                <!-- Advisor Score -->
+                                <div class="advisor-score-section mb-3">
+                                    <label class="notes-label">
+                                        <i class="fas fa-star-half-alt me-2 text-warning"></i>Advisor Assessment Score
+                                        <span class="text-danger ms-1">*</span>
+                                    </label>
+                                    <div class="score-btn-group" data-index="@i" data-target="@rating.Target">
+                                        @for (int s = 1; s <= 5; s++)
+                                        {
+                                            var isSelected = savedScore.HasValue && savedScore.Value == s;
+                                            <button type="button"
+                                                    class="score-btn @(isSelected ? "selected" : "")"
+                                                    data-score="@s"
+                                                    onclick="selectScore(@i, @s, @rating.Target)">
+                                                @s
+                                            </button>
+                                        }
+                                    </div>
+                                    <input type="hidden"
+                                           name="AdvisorScores[@i].Score"
+                                           id="scoreInput_@i"
+                                           value="@(savedScore?.ToString() ?? "")" />
+                                    <small class="notes-hint">
+                                        Rate 1 (beginner) – 5 (expert). Target was <strong>@rating.Target</strong>.
+                                    </small>
+                                </div>
+
+                                <!-- Advisor Notes -->
+                                <div class="advisor-notes">
+                                    <label class="notes-label">
+                                        <i class="fas fa-pen me-2"></i>Advisor Notes
+                                    </label>
+                                    <input type="text"
+                                           class="notes-input"
+                                           name="PerSkillNotes[@safeKey]"
+                                           placeholder="Add coaching notes..."
+                                           value="@(Model.PerSkillNotes?.ContainsKey(safeKey) == true ? Model.PerSkillNotes[safeKey] : "")" />
+                                    <small class="notes-hint">
+                                        Actions, resources, or checkpoints
+                                    </small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="review-card-footer">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div class="student-responses">
+                                <small class="text-muted">
+                                    <i class="fas fa-user me-1"></i>Student's self-assessment
+                                </small>
+                            </div>
+                            <small class="text-muted">
+                                @if (savedScore.HasValue)
+                                {
+                                    <span class="text-success"><i class="fas fa-check-circle me-1"></i>Score saved</span>
+                                }
+                                else
+                                {
+                                    <span><i class="fas fa-clock me-1"></i>Score not yet set</span>
+                                }
+                            </small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <!-- Overall Comments -->
+    <div class="overall-comments-card mb-4">
+        <div class="card-header">
+            <div class="d-flex align-items-center">
+                <i class="fas fa-comment-dots me-2 text-primary"></i>
+                <h5 class="mb-0">Overall Comments</h5>
+            </div>
+        </div>
+        <div class="card-body">
+            <textarea asp-for="OverallComments" class="overall-comments-input" rows="4"
+                      placeholder="Summarize focus areas, agreed next steps, and follow-up timeline...">@Model.OverallComments</textarea>
+            <div class="form-text">
+                <i class="fas fa-info-circle me-1"></i>
+                These comments will be visible to the student in their feedback summary.
+            </div>
+        </div>
+    </div>
+
+    <!-- Action Bar -->
+    <div class="action-bar-sticky">
+        <div class="container">
+            <div class="d-flex flex-wrap justify-content-between align-items-center py-3">
+                <div class="save-status" id="saveStatus">
+                    <i class="fas fa-save me-2"></i>
+                    <span>@(hasSavedFeedback ? "All changes saved" : "No feedback saved yet")</span>
+                </div>
+                <div class="action-buttons">
+                    <button type="button" class="btn btn-outline-primary me-2" id="saveDraftBtn">
+                        <i class="fas fa-save me-2"></i>Save Feedback
+                    </button>
+                    <button type="button" class="btn btn-success" id="completeBtn"
+                            data-bs-toggle="modal" data-bs-target="#completeModal"
+                            @(allScoresSet ? "" : "disabled")
+                            title="@(!allScoresSet ? $"Set scores for all {totalSkills} skills before completing" : "")">
+                        <i class="fas fa-check-circle me-2"></i>Complete Review
+                        @if (!allScoresSet)
+                        {
+                            <span class="badge bg-warning text-dark ms-1">@scoredCount/@totalSkills</span>
+                        }
+                    </button>
+                    <a asp-controller="Reviews" asp-action="AllPending" class="btn btn-outline-secondary">
+                        <i class="fas fa-times me-2"></i>Cancel
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</form>
+
+
+
+<!-- BUG FIX #5: Send Final Results section — shown once review is Completed -->
+@if (Model.AssessmentStatus == AssessmentStatus.Completed || Model.AssessmentStatus == AssessmentStatus.FinalSentToStudent)
+{
+    <div class="card border-success mb-4 mt-2">
+        <div class="card-header bg-success bg-opacity-10 d-flex justify-content-between align-items-center">
+            <h5 class="mb-0 text-success">
+                <i class="fas fa-paper-plane me-2"></i>Step 5 — Release Final Results to Student
+            </h5>
+            @if (Model.FinalSentAtUtc.HasValue)
+            {
+                <small class="text-success">
+                    <i class="fas fa-check-circle me-1"></i>
+                    Released @Model.FinalSentAtUtc.Value.ToString("MMM d, yyyy 'at' h:mm tt") UTC
+                </small>
+            }
+        </div>
+        <div class="card-body">
+            @if (Model.FinalSentAtUtc.HasValue)
+            {
+                <p class="text-muted mb-3">
+                    The student can now view their final scores and feedback.
+                    Use the button below to re-release if you have made changes.
+                </p>
+            }
+            else
+            {
+                <p class="text-muted mb-3">
+                    The review is complete. The student <strong>cannot see results yet</strong>.
+                    Click below to release the final results to the student.
+                </p>
+            }
+            <form asp-action="SendFinal" asp-controller="Reviews" method="post" style="display:inline">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@Model.StudentAssessmentId" />
+                <button type="submit" class="btn @(Model.FinalSentAtUtc.HasValue ? "btn-outline-success" : "btn-success")">
+                    <i class="fas fa-paper-plane me-2"></i>
+                    @(Model.FinalSentAtUtc.HasValue ? "Re-release Final Results" : "Release Final Results to Student")
+                </button>
+            </form>
+        </div>
+    </div>
+}
+
+@if (TempData["Completed"] != null)
+{
+    <div class="alert alert-success alert-dismissible fade show">
+        <i class="fas fa-check-circle me-2"></i>
+        <strong>Review marked complete.</strong>
+        The student cannot see results yet — use the "Release Final Results" button above when ready.
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+}
+
+@if (TempData["FinalSent"] != null)
+{
+    <div class="alert alert-success alert-dismissible fade show">
+        <i class="fas fa-check-double me-2"></i>
+        <strong>Final results released!</strong> The student can now view their scores and feedback.
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+}
+
+<!-- BUG FIX #3: student progress notes panel for the advisor to read -->
+@{
+    var hasRatingNotes2   = Model.Ratings?.Any(r => !string.IsNullOrWhiteSpace(r.StudentNote)) == true;
+    var hasProgressNotes2 = Model.ProgressNotes?.Any() == true;
+}
+@if (hasRatingNotes2 || hasProgressNotes2)
+{
+    <div class="card mb-4 border-warning">
+        <div class="card-header bg-warning bg-opacity-10 d-flex justify-content-between align-items-center">
+            <div>
+                <i class="fas fa-sticky-note text-warning me-2"></i>
+                <strong>Student Notes &amp; Progress Updates</strong>
+            </div>
+            <small class="text-muted">For advisor reference</small>
+        </div>
+        <div class="card-body p-0">
+            <div class="list-group list-group-flush">
+                @if (hasRatingNotes2)
+                {
+                    <div class="list-group-item bg-light">
+                        <small class="text-muted fw-semibold text-uppercase" style="font-size:.7rem;letter-spacing:.5px">
+                            <i class="fas fa-pen me-1"></i>Notes entered at submission
+                        </small>
+                    </div>
+                    @foreach (var r in Model.Ratings!.Where(r => !string.IsNullOrWhiteSpace(r.StudentNote)))
+                    {
+                        <div class="list-group-item">
+                            <span class="badge bg-info text-white me-2">@r.SkillName</span>
+                            <span class="text-muted small">@r.StudentNote</span>
+                        </div>
+                    }
+                }
+                @if (hasProgressNotes2)
+                {
+                    <div class="list-group-item bg-light">
+                        <small class="text-muted fw-semibold text-uppercase" style="font-size:.7rem;letter-spacing:.5px">
+                            <i class="fas fa-plus-circle me-1"></i>Progress notes added during the semester
+                        </small>
+                    </div>
+                    @foreach (var n in Model.ProgressNotes!)
+                    {
+                        <div class="list-group-item">
+                            @if (!string.IsNullOrWhiteSpace(n.SkillName))
+                            {
+                                <span class="badge bg-warning text-dark me-2">@n.SkillName</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-secondary me-2">General</span>
+                            }
+                            <span class="small">@n.Note</span>
+                            <small class="text-muted ms-2">— @n.DateAdded?.ToString("MMM d, yyyy")</small>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Complete Review Modal -->
+<div class="modal fade" id="completeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="fas fa-check-circle text-success me-2"></i>
+                    Complete Review
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="text-center mb-4">
+                    <div class="confirm-icon">
+                        <i class="fas fa-clipboard-check"></i>
+                    </div>
+                    <h6 class="mt-3">Mark this review as complete?</h6>
+                </div>
+                
+                <!-- Score summary 
+                <div class="row g-2 mb-3">
+                    <div class="col-6">
+                        <div class="p-2 rounded text-center" style="background:#d1fae5;border:1px solid #6ee7b7;">
+                            <div class="fw-bold fs-4 text-success">@metCount</div>
+                            <div class="small text-success">Skills Met Target</div>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="p-2 rounded text-center" style="background:#fee2e2;border:1px solid #fca5a5;">
+                            <div class="fw-bold fs-4 text-danger">@(totalSkills - metCount)</div>
+                            <div class="small text-danger">Skills Below Target</div>
+                        </div>
+                    </div>
+                </div>
+                -->
+                <div class="alert alert-info">
+                    <i class="fas fa-info-circle me-2"></i>
+                    <div>
+                        <strong>What happens next?</strong>
+                        <ul class="mb-0 mt-2 small">
+                            <li>The review is marked complete internally</li>
+                            <li><strong>The student will NOT see results yet</strong></li>
+                            <li>You will return to this page to explicitly <strong>Send Final Results</strong> to the student</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+                    <i class="fas fa-times me-2"></i>Cancel
+                </button>
+                <form asp-action="Complete" method="post" id="completeForm">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@Model.StudentAssessmentId" />
+                    <button type="submit" class="btn btn-success">
+                        <i class="fas fa-check-circle me-2"></i>Yes, Complete Review
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    /* Student Banner */
+    .student-banner {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border-radius: 20px;
+        padding: 1.5rem 2rem;
+        color: white;
+        box-shadow: 0 10px 30px rgba(102, 126, 234, 0.3);
+    }
+
+    .student-avatar-large {
+        width: 70px;
+        height: 70px;
+        background: rgba(255, 255, 255, 0.2);
+        border-radius: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.8rem;
+        font-weight: 600;
+        color: white;
+        backdrop-filter: blur(5px);
+        border: 2px solid rgba(255, 255, 255, 0.3);
+        text-transform: uppercase;
+    }
+
+    .review-badge {
+        display: inline-block;
+        padding: 0.5rem 1.5rem;
+        background: rgba(255, 255, 255, 0.2);
+        border-radius: 40px;
+        font-weight: 500;
+        backdrop-filter: blur(5px);
+    }
+
+    /* Stat Cards */
+    .stat-card {
+        border-radius: 16px;
+        padding: 1.5rem;
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        color: white;
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+        transition: all 0.3s ease;
+        height: 100%;
+    }
+
+    .stat-card:hover {
+        transform: translateY(-5px);
+        box-shadow: 0 15px 35px rgba(0, 0, 0, 0.15);
+    }
+
+    .stat-card.bg-info {
+        background: linear-gradient(135deg, #06b6d4 0%, #0891b2 100%);
+    }
+
+    .stat-card.bg-primary {
+        background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+    }
+
+    .stat-card.bg-warning {
+        background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+    }
+
+    .stat-icon {
+        width: 60px;
+        height: 60px;
+        background: rgba(255, 255, 255, 0.2);
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 2rem;
+    }
+
+    .stat-details {
+        flex: 1;
+    }
+
+    .stat-label {
+        font-size: 0.85rem;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        opacity: 0.9;
+        display: block;
+        margin-bottom: 0.25rem;
+    }
+
+    .stat-value {
+        font-size: 2rem;
+        font-weight: 700;
+        line-height: 1.2;
+        display: block;
+    }
+
+    /* Review Card */
+    .review-card {
+        background: white;
+        border-radius: 20px;
+        box-shadow: var(--shadow);
+        border: 1px solid var(--gray-200);
+        overflow: hidden;
+        transition: all 0.3s ease;
+    }
+
+    .review-card:hover {
+        transform: translateY(-5px);
+        box-shadow: var(--shadow-lg);
+        border-color: var(--primary);
+    }
+
+    .review-card-header {
+        background: linear-gradient(135deg, var(--gray-50) 0%, white 100%);
+        padding: 1.25rem 1.5rem;
+        border-bottom: 1px solid var(--gray-200);
+    }
+
+    .skill-title {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+    }
+
+    .skill-title h4 {
+        font-size: 1.2rem;
+        font-weight: 600;
+        color: var(--gray-900);
+        margin: 0;
+    }
+
+    .importance-badge {
+        padding: 0.3rem 1rem;
+        border-radius: 40px;
+        font-size: 0.8rem;
+        font-weight: 600;
+    }
+
+    .importance-badge.critical {
+        background: #fee2e2;
+        color: #dc2626;
+    }
+
+    .importance-badge.very-important {
+        background: #fef3c7;
+        color: #d97706;
+    }
+
+    .importance-badge.important {
+        background: #dbeafe;
+        color: #2563eb;
+    }
+
+    .importance-badge.moderate {
+        background: #e0f2fe;
+        color: #0891b2;
+    }
+
+    .skill-order {
+        padding: 0.3rem 1rem;
+        border-radius: 40px;
+    }
+
+    .review-card-body {
+        padding: 1.5rem;
+    }
+
+    .ratings-display {
+        display: flex;
+        flex-direction: column;
+        gap: 1.25rem;
+    }
+
+    .rating-item {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+    }
+
+    .rating-label {
+        min-width: 130px;
+        font-size: 0.9rem;
+        font-weight: 500;
+        color: var(--gray-600);
+    }
+
+    .rating-value-display {
+        display: flex;
+        align-items: center;
+        gap: 1.5rem;
+        flex: 1;
+    }
+
+    .value-circle {
+        width: 40px;
+        height: 40px;
+        background: var(--primary-soft);
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 700;
+        font-size: 1.1rem;
+        color: var(--primary);
+    }
+
+    .value-circle.target {
+        background: #fef3c7;
+        color: #d97706;
+    }
+
+    .rating-scale {
+        display: flex;
+        gap: 0.5rem;
+    }
+
+    .scale-dot {
+        width: 12px;
+        height: 12px;
+        background: var(--gray-200);
+        border-radius: 50%;
+    }
+
+    .scale-dot.filled {
+        background: var(--primary);
+    }
+
+    .scale-dot.filled.target {
+        background: #f59e0b;
+    }
+
+    .gap-display {
+        flex: 1;
+    }
+
+    .gap-value {
+        font-size: 1.5rem;
+        font-weight: 700;
+    }
+
+    .gap-value.positive {
+        color: var(--success);
+    }
+
+    .gap-value.neutral {
+        color: var(--gray-500);
+    }
+
+    .advisor-notes {
+        background: var(--gray-50);
+        border-radius: 12px;
+        padding: 1rem;
+        height: 100%;
+    }
+
+    .notes-label {
+        display: block;
+        font-weight: 600;
+        font-size: 0.9rem;
+        color: var(--gray-700);
+        margin-bottom: 0.75rem;
+    }
+
+    .notes-input {
+        width: 100%;
+        padding: 0.75rem;
+        border: 2px solid var(--gray-200);
+        border-radius: 10px;
+        font-size: 0.9rem;
+        transition: all 0.2s ease;
+        background: white;
+    }
+
+    .notes-input:focus {
+        border-color: var(--primary);
+        outline: none;
+        box-shadow: 0 0 0 4px var(--primary-soft);
+    }
+
+    .notes-hint {
+        display: block;
+        font-size: 0.7rem;
+        color: var(--gray-500);
+        margin-top: 0.5rem;
+    }
+
+    .review-card-footer {
+        background: var(--gray-50);
+        padding: 0.75rem 1.5rem;
+        border-top: 1px solid var(--gray-200);
+    }
+
+    /* Advisor Score Section */
+    .advisor-score-section {
+        background: var(--gray-50);
+        border-radius: 12px;
+        padding: 1rem;
+    }
+
+    .score-btn-group {
+        display: flex;
+        gap: 0.4rem;
+        margin-bottom: 0.5rem;
+    }
+
+    .score-btn {
+        flex: 1;
+        padding: 0.55rem 0;
+        font-size: 1rem;
+        font-weight: 700;
+        border: 2px solid var(--gray-300);
+        border-radius: 10px;
+        background: white;
+        color: var(--gray-600);
+        cursor: pointer;
+        transition: all 0.15s ease;
+        line-height: 1;
+    }
+
+    .score-btn:hover {
+        border-color: var(--primary);
+        color: var(--primary);
+        transform: translateY(-1px);
+    }
+
+    .score-btn.selected {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: white;
+        box-shadow: 0 3px 10px rgba(99,102,241,0.35);
+    }
+
+    .score-btn.selected.met {
+        background: #10b981;
+        border-color: #10b981;
+        box-shadow: 0 3px 10px rgba(16,185,129,0.35);
+    }
+
+    .score-btn.selected.not-met {
+        background: #ef4444;
+        border-color: #ef4444;
+        box-shadow: 0 3px 10px rgba(239,68,68,0.35);
+    }
+
+    /* Target Outcome Badge */
+    .target-outcome-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.3rem 0.75rem;
+        border-radius: 999px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+    }
+
+    .target-outcome-badge.pending {
+        background: var(--gray-100);
+        color: var(--gray-500);
+        border: 1px solid var(--gray-300);
+    }
+
+    .target-outcome-badge.met {
+        background: #d1fae5;
+        color: #065f46;
+        border: 1px solid #6ee7b7;
+    }
+
+    .target-outcome-badge.not-met {
+        background: #fee2e2;
+        color: #991b1b;
+        border: 1px solid #fca5a5;
+    }
+
+    /* Overall Comments */
+    .overall-comments-card {
+        background: white;
+        border-radius: 16px;
+        box-shadow: var(--shadow);
+        border: 1px solid var(--gray-200);
+        overflow: hidden;
+    }
+
+    .overall-comments-input {
+        width: 100%;
+        padding: 1rem;
+        border: 2px solid var(--gray-200);
+        border-radius: 12px;
+        font-size: 0.95rem;
+        transition: all 0.2s ease;
+    }
+
+    .overall-comments-input:focus {
+        border-color: var(--primary);
+        outline: none;
+        box-shadow: 0 0 0 4px var(--primary-soft);
+    }
+
+    /* Action Bar */
+    .action-bar-sticky {
+        position: sticky;
+        bottom: 0;
+        background: rgba(255, 255, 255, 0.95);
+        backdrop-filter: blur(10px);
+        border-top: 1px solid var(--gray-200);
+        border-radius: 16px 16px 0 0;
+        z-index: 1000;
+        margin-top: 2rem;
+    }
+
+    .save-status {
+        display: flex;
+        align-items: center;
+        color: var(--gray-600);
+        font-size: 0.9rem;
+    }
+
+    .save-status i {
+        color: var(--success);
+    }
+
+    .action-buttons .btn {
+        padding: 0.6rem 1.25rem;
+        border-radius: 10px;
+        font-weight: 500;
+        transition: all 0.2s ease;
+    }
+
+    .action-buttons .btn:hover {
+        transform: translateY(-2px);
+    }
+
+    .btn-outline-primary {
+        border: 2px solid var(--primary);
+        color: var(--primary);
+    }
+
+    .btn-outline-primary:hover {
+        background: var(--primary);
+        color: white;
+    }
+
+    .btn-success {
+        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+        border: none;
+    }
+
+    .btn-success:hover:not(:disabled) {
+        background: linear-gradient(135deg, #059669 0%, #047857 100%);
+        box-shadow: 0 5px 15px rgba(16, 185, 129, 0.3);
+    }
+
+    .btn-success:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+        transform: none;
+    }
+
+    /* Modal */
+    .confirm-icon {
+        width: 80px;
+        height: 80px;
+        background: linear-gradient(135deg, #10b98120 0%, #05966920 100%);
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin: 0 auto;
+    }
+
+    .confirm-icon i {
+        font-size: 2.5rem;
+        color: var(--success);
+    }
+
+    /* Toast */
+    .toast {
+        border-radius: 12px;
+        box-shadow: var(--shadow-lg);
+    }
+
+    /* Responsive */
+    @@media (max-width: 768px) {
+        .student-banner {
+            padding: 1.5rem;
+        }
+        
+        .student-avatar-large {
+            width: 50px;
+            height: 50px;
+            font-size: 1.2rem;
+        }
+        
+        .stat-card {
+            padding: 1rem;
+        }
+        
+        .stat-icon {
+            width: 50px;
+            height: 50px;
+            font-size: 1.5rem;
+        }
+        
+        .stat-value {
+            font-size: 1.5rem;
+        }
+        
+        .rating-item {
+            flex-direction: column;
+            align-items: flex-start;
+        }
+        
+        .rating-label {
+            min-width: auto;
+        }
+        
+        .rating-value-display {
+            width: 100%;
+        }
+        
+        .action-buttons {
+            width: 100%;
+        }
+        
+        .action-buttons .btn {
+            width: 100%;
+            margin: 0.25rem 0 !important;
+        }
+    }
+</style>
+
+@section Scripts {
+    <script>
+        // ── Advisor score selector ────────────────────────────────────────────
+        function selectScore(index, score, target) {
+            document.getElementById('scoreInput_' + index).value = score;
+
+            const group = document.querySelector('.score-btn-group[data-index="' + index + '"]');
+            group.querySelectorAll('.score-btn').forEach(btn => {
+                btn.classList.remove('selected', 'met', 'not-met');
+                if (parseInt(btn.dataset.score) === score) {
+                    btn.classList.add('selected');
+                    btn.classList.add(score >= target ? 'met' : 'not-met');
+                }
+            });
+
+            const badge = document.getElementById('outcomeBadge_' + index);
+            if (score >= target) {
+                badge.className = 'target-outcome-badge met';
+                badge.textContent = '\u2713 Target Met';
+            } else {
+                badge.className = 'target-outcome-badge not-met';
+                badge.textContent = '\u2717 Target Not Met';
+            }
+
+            updateAdvisorAvg();
+            document.getElementById('reviewForm').dispatchEvent(new Event('input'));
+        }
+
+        function updateAdvisorAvg() {
+            const inputs = document.querySelectorAll('[id^="scoreInput_"]');
+            const values = Array.from(inputs).map(i => parseInt(i.value)).filter(v => !isNaN(v) && v > 0);
+            const el = document.getElementById('avgAdvisor');
+            if (el) el.textContent = values.length ? (values.reduce((a,b) => a+b, 0) / values.length).toFixed(1) : '\u2014';
+        }
+
+        (() => {
+            // Calculate averages from ratings
+            @if (Model.Ratings != null && Model.Ratings.Any())
+            {
+                <text>
+                const ratings = @Html.Raw(JsonConvert.SerializeObject(Model.Ratings.Select(r => new { r.Current, r.Target, r.AdvisorScore })));
+                
+                if (ratings && ratings.length > 0) {
+                    const avg = arr => (arr.reduce((a, b) => a + b, 0) / arr.length).toFixed(1);
+                    
+                    const currents = ratings.map(r => r.Current);
+                    const targets = ratings.map(r => r.Target);
+                    const gaps = ratings.map(r => r.Target - r.Current);
+                    
+                    document.getElementById('avgCurrent').textContent = avg(currents);
+                    document.getElementById('avgTarget').textContent = avg(targets);
+                    document.getElementById('avgGap').textContent = avg(gaps);
+                }
+                </text>
+            }
+
+            updateAdvisorAvg();
+
+            // Track unsaved changes and saved state
+            let dirty = false;
+            let saved = @(hasSavedFeedback ? "true" : "false");
+            const form = document.getElementById('reviewForm');
+            const saveStatus = document.getElementById('saveStatus');
+            const saveBtn = document.getElementById('saveDraftBtn');
+            const completeBtn = document.getElementById('completeBtn');
+            
+            // Mark as dirty when inputs change
+            form.addEventListener('input', () => {
+                dirty = true;
+                saved = false;
+                saveStatus.innerHTML = '<i class="fas fa-save text-warning me-2"></i><span>Unsaved changes...</span>';
+                completeBtn.disabled = true;
+            });
+
+            // AJAX Save - stays on same page
+            saveBtn.addEventListener('click', async function(e) {
+                e.preventDefault();
+                
+                // Show saving status
+                saveStatus.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i><span>Saving...</span>';
+                saveBtn.disabled = true;
+                
+                try {
+                    // Collect form data
+                    const formData = new FormData(form);
+                    
+                    // Send AJAX request
+                    const response = await fetch('@Url.Action("Save", "Reviews")', {
+                        method: 'POST',
+                        body: formData,
+                        headers: {
+                            'X-Requested-With': 'XMLHttpRequest'
+                        }
+                    });
+                    
+                    if (response.ok) {
+                        // Show success toast
+                        const toast = new bootstrap.Toast(document.getElementById('successToast'));
+                        toast.show();
+                        
+                        // Update status
+                        dirty = false;
+                        saved = true;
+                        saveStatus.innerHTML = '<i class="fas fa-save text-success me-2"></i><span>All changes saved</span>';
+                        completeBtn.disabled = false;
+                    } else {
+                        throw new Error('Save failed');
+                    }
+                } catch (error) {
+                    saveStatus.innerHTML = '<i class="fas fa-exclamation-triangle text-danger me-2"></i><span>Save failed</span>';
+                } finally {
+                    saveBtn.disabled = false;
+                }
+            });
+
+            // Complete Review - redirects
+            document.getElementById('completeForm').addEventListener('submit', function() {
+                const btn = this.querySelector('button[type="submit"]');
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Completing...';
+                btn.disabled = true;
+            });
+
+            // Warn before leaving with unsaved changes (only if not completing)
+            window.addEventListener('beforeunload', (e) => {
+                if (dirty) {
+                    e.preventDefault();
+                    e.returnValue = 'You have unsaved feedback. Please save before leaving.';
+                }
+            });
+
+            // Restore saved state on page load (covers all three sources of saved data)
+            const initialOverall   = '@Model.OverallComments'?.trim();
+            const initialNotes     = @Html.Raw(JsonConvert.SerializeObject(Model.PerSkillNotes?.Any() == true));
+            const initialAllScores = @Html.Raw(allScoresSet.ToString().ToLower()); // true/false from server
+            const initialScored    = @Html.Raw(scoredCount.ToString());
+            const initialTotal     = @Html.Raw(totalSkills.ToString());
+
+            if (initialOverall || initialNotes || initialScored > 0) {
+                saved = true;
+                saveStatus.innerHTML = '<i class="fas fa-save text-success me-2"></i><span>All changes saved</span>';
+            }
+            // Complete button: enabled only when all scores are set (server-rendered state)
+            // selectScore() will also update this live as the advisor clicks scores
+            completeBtn.disabled = !initialAllScores;
+
+            // Live guard: re-check all score inputs whenever selectScore() runs
+            // (selectScore calls form.dispatchEvent('input') which disables the btn,
+            //  so we restore it here if all scores are now filled)
+            function recheckComplete() {
+                const allInputs = document.querySelectorAll('[id^="scoreInput_"]');
+                const allFilled = Array.from(allInputs).every(inp => inp.value !== '');
+                completeBtn.disabled = !allFilled;
+                if (allFilled) {
+                    // Count live met/not-met for tooltip
+                    let liveMet = 0;
+                    document.querySelectorAll('.score-btn-group').forEach(g => {
+                        const tgt = parseInt(g.dataset.target);
+                        const sel = g.querySelector('.score-btn.selected');
+                        if (sel && parseInt(sel.dataset.score) >= tgt) liveMet++;
+                    });
+                    completeBtn.title = '';
+                }
+            }
+
+            // Patch selectScore to also call recheckComplete after updating
+            const _origSelectScore = window.selectScore;
+            window.selectScore = function(index, score, target) {
+                _origSelectScore(index, score, target);
+                // Override the input-event disabling for completeBtn
+                recheckComplete();
+            };
+        })();
+    </script>
+}

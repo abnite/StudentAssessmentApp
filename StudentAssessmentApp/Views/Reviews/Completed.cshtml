@@ -1,0 +1,43 @@
+@{
+    ViewData["Title"] = "Review Completed";
+    Layout = "_BackendLayout";
+    var studentName = ViewBag.StudentName as string ?? "Student";
+    var groupName   = ViewBag.GroupName as string ?? "Assessment Group";
+    var nextReviewId = ViewBag.NextReviewId as string; // optional: link to next pending review
+}
+
+<section class="content">
+    <div class="container">
+        <div class="row justify-content-center mt-5">
+            <div class="col-lg-8">
+                <div class="card shadow-lg">
+                    <div class="card-body text-center p-5">
+                        <h1 class="display-5 text-success mb-3">✅ Review Completed</h1>
+                        <p class="lead mb-2">
+                            Your feedback for <strong>@studentName</strong> — <em>@groupName</em> has been saved.
+                        </p>
+                        <p class="text-muted mb-4">The student will see your comments once shared through your usual process.</p>
+
+                        <div class="d-flex flex-wrap justify-content-center gap-2">
+                            <a asp-controller="Dashboard" asp-action="Index" class="btn btn-primary">
+                                Back to Dashboard
+                            </a>
+                            <a asp-controller="AdvisorWizard" asp-action="Step2_Skills" class="btn btn-outline-secondary">
+                                Edit Group Skills
+                            </a>
+                            @if (!string.IsNullOrEmpty(nextReviewId))
+                            {
+                                <a asp-controller="Reviews" asp-action="Review" asp-route-id="@nextReviewId" class="btn btn-success">
+                                    Review Next Student
+                                </a>
+                            }
+                        </div>
+                    </div>
+                    <div class="card-footer text-center text-muted">
+                        Completed on @DateTime.UtcNow.ToString("f") UTC
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>

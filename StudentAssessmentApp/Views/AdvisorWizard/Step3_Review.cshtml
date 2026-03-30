@@ -1,0 +1,284 @@
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@model StudentAssessmentApp.ViewModels.SkillReviewVm
+@{
+    ViewBag.Title = "Review Skills - Step 3";
+    Layout = "_BackendLayout";
+
+    var planType = ViewBag.PlanType as string ?? "Free";
+    var groupName = ViewBag.GroupName as string ?? "Unnamed Group";
+    var remainingSkills = ViewBag.RemainingSkills as int? ?? 0;
+    var totalSkills = Model?.Skills?.Count() ?? 0;
+}
+
+<div class="page-header">
+    <h1 class="page-title">Review Your Skills</h1>
+    <div class="page-breadcrumb">
+        <span class="breadcrumb-item">
+            <a asp-controller="Dashboard" asp-action="Index">Dashboard</a>
+        </span>
+        <i class="fas fa-chevron-right" style="font-size: 0.8rem;"></i>
+        <span class="breadcrumb-item">
+            <a asp-controller="AdvisorWizard" asp-action="Step1" asp-route-id="@Model.GroupId">@groupName</a>
+        </span>
+        <i class="fas fa-chevron-right" style="font-size: 0.8rem;"></i>
+        <span class="breadcrumb-item active">Review</span>
+    </div>
+</div>
+
+<!-- Wizard Progress -->
+<div class="wizard-progress">
+    <div class="progress-steps">
+        <div class="progress-step completed">
+            <span><i class="fas fa-check"></i></span>
+            <span class="step-label">Group Info</span>
+        </div>
+        <div class="progress-step completed">
+            <span><i class="fas fa-check"></i></span>
+            <span class="step-label">Skills</span>
+        </div>
+        <div class="progress-step active">
+            <span>3</span>
+            <span class="step-label">Review</span>
+        </div>
+        <div class="progress-step">
+            <span>4</span>
+            <span class="step-label">Import</span>
+        </div>
+        <div class="progress-step">
+            <span>5</span>
+            <span class="step-label">Complete</span>
+        </div>
+    </div>
+</div>
+
+<!-- Summary Cards -->
+<div class="row mb-4">
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <div class="flex-shrink-0 me-3">
+                        <div class="bg-primary-soft rounded-3 p-3">
+                            <i class="fas fa-users text-primary fa-2x"></i>
+                        </div>
+                    </div>
+                    <div>
+                        <h6 class="text-muted mb-1">Group Name</h6>
+                        <h5 class="mb-0">@groupName</h5>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <div class="flex-shrink-0 me-3">
+                        <div class="bg-success-soft rounded-3 p-3">
+                            <i class="fas fa-clipboard-list text-success fa-2x"></i>
+                        </div>
+                    </div>
+                    <div>
+                        <h6 class="text-muted mb-1">Total Skills</h6>
+                        <h5 class="mb-0">@totalSkills</h5>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-body">
+                <div class="d-flex align-items-center">
+                    <div class="flex-shrink-0 me-3">
+                        <div class="bg-warning-soft rounded-3 p-3">
+                            <i class="fas fa-hourglass-half text-warning fa-2x"></i>
+                        </div>
+                    </div>
+                    <div>
+                        <h6 class="text-muted mb-1">Remaining</h6>
+                        <h5 class="mb-0">@remainingSkills</h5>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+</div>
+
+<!-- Skills Review -->
+<div class="row">
+    <div class="col-12">
+        <div class="card animate__animated animate__fadeInUp">
+            <div class="card-header">
+                <div class="d-flex align-items-center justify-content-between">
+                    <div>
+                        <i class="fas fa-check-circle me-2 text-success"></i>
+                        <h5 class="mb-0">Skills to be Assessed</h5>
+                    </div>
+                    <span class="badge bg-primary">@totalSkills Items</span>
+                </div>
+            </div>
+            
+            <div class="card-body">
+                @if (Model.Skills == null || !Model.Skills.Any())
+                {
+                    <div class="text-center py-5">
+                        <i class="fas fa-clipboard-list fa-4x text-muted mb-3"></i>
+                        <h6 class="text-muted">No skills have been defined yet</h6>
+                        <p class="small text-muted mb-3">Go back to add skills before proceeding.</p>
+                        <a asp-action="Step2_Skills" asp-route-id="@Model.GroupId" class="btn btn-primary">
+                            <i class="fas fa-arrow-left me-2"></i>Go to Skills
+                        </a>
+                    </div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th style="width: 60px">#</th>
+                                    <th>Skill Name</th>
+                                    <th>Importance Level</th>
+                                    <th class="text-end">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var skill in Model.Skills.OrderBy(x => x.DisplayOrder))
+                                {
+                                    var importanceColor = (int)skill.Importance switch
+                                    {
+                                        5 => "danger",
+                                        4 => "warning",
+                                        3 => "primary",
+                                        2 => "info",
+                                        1 => "secondary",
+                                        _ => "light"
+                                    
+                                    };
+                                    
+                                    var importanceLabel = (int)skill.Importance switch
+                                    {
+                                        5 => "Critical",
+                                        4 => "Very Important",
+                                        3 => "Important",
+                                        2 => "Moderate",
+                                        1 => "Slight",
+                                        0 => "Not Important",
+                                        _ => skill.Importance.ToString()
+                                    };
+                                    
+                                    <tr>
+                                        <td><span class="badge bg-light text-dark">@skill.DisplayOrder</span></td>
+                                        <td>
+                                            <strong>@skill.Name</strong>
+                                        </td>
+                                        <td>
+                                            <span class="badge bg-@importanceColor">@importanceLabel</span>
+                                            <div class="progress mt-2" style="height: 4px; width: 150px;">
+                                                <div class="progress-bar bg-@importanceColor" 
+                                                     role="progressbar" 
+                                                     style="width: @((int)skill.Importance * 20)%" 
+                                                     aria-valuenow="@skill.Importance" 
+                                                     aria-valuemin="0" 
+                                                     aria-valuemax="5">
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td class="text-end">
+                                            <a asp-action="Step2_Skills" asp-route-id="@Model.GroupId" 
+                                               class="btn btn-sm btn-outline-primary me-1"
+                                               data-bs-toggle="tooltip" title="Edit in Step 2">
+                                                <i class="fas fa-edit"></i>
+                                            </a>
+                                            <a asp-action="DeleteSkill" asp-route-groupId="@Model.GroupId" 
+                                               asp-route-skillId="@skill.Id" 
+                                               class="btn btn-sm btn-outline-danger"
+                                               data-bs-toggle="tooltip" title="Delete skill"
+                                               onclick="return confirm('Are you sure you want to delete this skill?');">
+                                                <i class="fas fa-trash"></i>
+                                            </a>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Summary -->
+                    <div class="bg-light p-4 rounded-3 mt-4">
+                        <div class="row align-items-center">
+                            <div class="col-md-8">
+                                <h6 class="mb-2">Assessment Readiness</h6>
+                                <p class="text-muted small mb-md-0">
+                                    You've defined @totalSkills skills for this assessment group. 
+                                    Review them carefully before proceeding to import students.
+                                </p>
+                            </div>
+                            <div class="col-md-4 text-md-end">
+                                <div class="d-flex justify-content-md-end gap-2">
+                                    <span class="badge bg-success" style="font-size: 0.9rem; padding: 0.5rem 1rem;">
+                                        <i class="fas fa-check-circle me-1"></i>Ready for Review
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <div class="card-footer">
+                <div class="d-flex justify-content-between">
+                    <a asp-action="Step2_Skills" asp-route-id="@Model.GroupId" class="btn btn-outline-secondary">
+                        <i class="fas fa-arrow-left me-2"></i>Back to Skills
+                    </a>
+                    
+                    @if (totalSkills > 0)
+                    {
+                        <a asp-action="Step4_Import" asp-route-id="@Model.GroupId" 
+                           class="btn btn-primary btn-lg"
+                           onclick="return confirm('Ready to proceed to student import? You can still make changes later if needed.');">
+                            Accept & Continue <i class="fas fa-arrow-right ms-2"></i>
+                        </a>
+                    }
+                    else
+                    {
+                        <button class="btn btn-secondary btn-lg" disabled>
+                            Add Skills First <i class="fas fa-arrow-right ms-2"></i>
+                        </button>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Quick Edit Note -->
+@if (totalSkills > 0)
+{
+    <div class="row mt-4">
+        <div class="col-12">
+            <div class="alert alert-info d-flex align-items-center">
+                <i class="fas fa-lightbulb me-3 fs-4"></i>
+                <div>
+                    <strong>Quick Tip:</strong> You can reorder skills by adjusting their display order in the edit screen. 
+                    Skills with higher importance will be prioritized in assessments.
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <script>
+        // Initialize tooltips
+        document.addEventListener('DOMContentLoaded', function() {
+            const tooltips = document.querySelectorAll('[data-bs-toggle="tooltip"]');
+            tooltips.forEach(t => new bootstrap.Tooltip(t));
+        });
+    </script>
+}

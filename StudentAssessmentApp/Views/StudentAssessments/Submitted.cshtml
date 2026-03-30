@@ -1,0 +1,390 @@
+@{
+    ViewData["Title"] = "Assessment Submitted";
+    Layout = "_BackendLayout";
+    var submissionDate = DateTime.UtcNow;
+}
+
+<div class="submitted-page">
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-lg-8">
+                <!-- Success Animation -->
+                <div class="success-animation text-center mb-4">
+                    <div class="checkmark-circle">
+                        <div class="checkmark-stem"></div>
+                        <div class="checkmark-kick"></div>
+                    </div>
+                </div>
+
+                <!-- Success Card -->
+                <div class="success-card">
+                    <div class="success-card-header">
+                        <h1 class="text-gradient-success">Assessment Submitted!</h1>
+                        <p class="lead">Thank you for completing your self-assessment</p>
+                    </div>
+                    
+                    <div class="success-card-body">
+                        <div class="confirmation-message">
+                            <i class="fas fa-check-circle fa-4x text-success mb-3"></i>
+                            <h3>Your responses have been recorded</h3>
+                            <p class="text-muted mb-4">
+                                Your assessment has been successfully submitted and sent to your advisor for review.
+                            </p>
+                        </div>
+
+                        <!-- What happens next -->
+                        <div class="next-steps">
+                            <h5 class="mb-3"><i class="fas fa-clock me-2 text-primary"></i>What happens next?</h5>
+                            
+                            <div class="timeline">
+                                <div class="timeline-item">
+                                    <div class="timeline-marker bg-primary">
+                                        <i class="fas fa-envelope"></i>
+                                    </div>
+                                    <div class="timeline-content">
+                                        <h6>Advisor Notification</h6>
+                                        <p class="text-muted small">Your advisor has been notified and will review your assessment</p>
+                                    </div>
+                                </div>
+                                
+                                <div class="timeline-item">
+                                    <div class="timeline-marker bg-warning">
+                                        <i class="fas fa-search"></i>
+                                    </div>
+                                    <div class="timeline-content">
+                                        <h6>Under Review</h6>
+                                        <p class="text-muted small">Your advisor will review your responses and provide feedback</p>
+                                    </div>
+                                </div>
+                                
+                                <div class="timeline-item">
+                                    <div class="timeline-marker bg-success">
+                                        <i class="fas fa-star"></i>
+                                    </div>
+                                    <div class="timeline-content">
+                                        <h6>Feedback Received</h6>
+                                        <p class="text-muted small">You'll be notified when feedback is available</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Summary -->
+                        <div class="summary-box mt-4">
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <div class="summary-item">
+                                        <span class="summary-label">Submission Date</span>
+                                        <span class="summary-value">@submissionDate.ToString("MMMM dd, yyyy")</span>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="summary-item">
+                                        <span class="summary-label">Submission Time</span>
+                                        <span class="summary-value">@submissionDate.ToString("hh:mm tt 'UTC'")</span>
+                                    </div>
+                                </div>
+                                <div class="col-12">
+                                    <div class="summary-item">
+                                        <span class="summary-label">Confirmation</span>
+                                        <span class="summary-value text-success">
+                                            <i class="fas fa-check-circle me-1"></i>
+                                            Successfully recorded
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="success-card-footer">
+                        <div class="d-flex flex-wrap gap-3 justify-content-center">
+                            <a asp-controller="StudentDashboard" asp-action="Index" class="btn btn-primary btn-lg px-4">
+                                <i class="fas fa-home me-2"></i>Go to Dashboard
+                            </a>
+                            <a asp-controller="StudentDashboard" asp-action="MyAssessments" class="btn btn-outline-primary btn-lg px-4">
+                                <i class="fas fa-history me-2"></i>View History
+                            </a>
+                        </div>
+                        
+                        <div class="mt-3 text-muted small">
+                            <i class="fas fa-print me-1"></i>
+                            <a href="javascript:window.print()" class="text-decoration-none">Print this page</a> 
+                            for your records
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Additional Info -->
+                <div class="info-alert mt-4">
+                    <div class="d-flex align-items-center">
+                        <i class="fas fa-info-circle fa-2x text-info me-3"></i>
+                        <div>
+                            <h6 class="mb-1">What if I need to make changes?</h6>
+                            <p class="mb-0 text-muted small">
+                                Once submitted, assessments cannot be edited. If you need to make corrections, 
+                                please contact your advisor directly.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    /* Success Animation */
+    .success-animation {
+        margin: 30px auto;
+    }
+
+    .checkmark-circle {
+        width: 100px;
+        height: 100px;
+        position: relative;
+        display: inline-block;
+        vertical-align: top;
+        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+        border-radius: 50%;
+        box-shadow: 0 15px 30px rgba(16, 185, 129, 0.3);
+        animation: scaleUp 0.5s ease-in-out;
+    }
+
+    .checkmark-stem {
+        position: absolute;
+        width: 5px;
+        height: 35px;
+        background: white;
+        left: 42px;
+        top: 30px;
+        transform: rotate(45deg);
+        animation: drawStem 0.3s ease-in-out 0.3s both;
+        border-radius: 3px;
+    }
+
+    .checkmark-kick {
+        position: absolute;
+        width: 5px;
+        height: 20px;
+        background: white;
+        left: 32px;
+        top: 52px;
+        transform: rotate(-45deg);
+        animation: drawKick 0.3s ease-in-out 0.5s both;
+        border-radius: 3px;
+    }
+
+    @@keyframes scaleUp {
+        0% { transform: scale(0); }
+        80% { transform: scale(1.1); }
+        100% { transform: scale(1); }
+    }
+
+    @@keyframes drawStem {
+        0% { height: 0; opacity: 0; }
+        100% { height: 35px; opacity: 1; }
+    }
+
+    @@keyframes drawKick {
+        0% { height: 0; opacity: 0; }
+        100% { height: 20px; opacity: 1; }
+    }
+
+    /* Success Card */
+    .success-card {
+        background: white;
+        border-radius: 24px;
+        box-shadow: var(--shadow-xl);
+        overflow: hidden;
+        border: 1px solid var(--gray-200);
+    }
+
+    .success-card-header {
+        background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+        padding: 2.5rem 2rem;
+        text-align: center;
+        border-bottom: 1px solid #bbf7d0;
+    }
+
+    .text-gradient-success {
+        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+        font-size: 2.5rem;
+        font-weight: 800;
+        margin-bottom: 0.5rem;
+    }
+
+    .success-card-body {
+        padding: 2.5rem;
+    }
+
+    .confirmation-message {
+        text-align: center;
+        margin-bottom: 2rem;
+    }
+
+    .confirmation-message h3 {
+        font-size: 1.5rem;
+        font-weight: 600;
+        color: var(--gray-900);
+        margin-bottom: 0.5rem;
+    }
+
+    /* Timeline */
+    .timeline {
+        position: relative;
+        padding-left: 2rem;
+    }
+
+    .timeline::before {
+        content: '';
+        position: absolute;
+        left: 10px;
+        top: 0;
+        bottom: 0;
+        width: 2px;
+        background: var(--gray-200);
+    }
+
+    .timeline-item {
+        position: relative;
+        margin-bottom: 1.5rem;
+        display: flex;
+        gap: 1rem;
+    }
+
+    .timeline-marker {
+        position: absolute;
+        left: -2rem;
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+        z-index: 2;
+        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+    }
+
+    .timeline-marker.bg-primary {
+        background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+    }
+
+    .timeline-marker.bg-warning {
+        background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+    }
+
+    .timeline-marker.bg-success {
+        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    }
+
+    .timeline-content {
+        flex: 1;
+        padding-left: 0.5rem;
+    }
+
+    .timeline-content h6 {
+        font-size: 1rem;
+        margin-bottom: 0.25rem;
+        color: var(--gray-900);
+    }
+
+    /* Summary Box */
+    .summary-box {
+        background: var(--gray-50);
+        border-radius: 16px;
+        padding: 1.5rem;
+        border: 1px solid var(--gray-200);
+    }
+
+    .summary-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 0.5rem 0;
+        border-bottom: 1px dashed var(--gray-300);
+    }
+
+    .summary-item:last-child {
+        border-bottom: none;
+    }
+
+    .summary-label {
+        font-size: 0.9rem;
+        color: var(--gray-600);
+        font-weight: 500;
+    }
+
+    .summary-value {
+        font-size: 0.95rem;
+        font-weight: 600;
+        color: var(--gray-900);
+    }
+
+    .success-card-footer {
+        background: var(--gray-50);
+        padding: 2rem;
+        text-align: center;
+        border-top: 1px solid var(--gray-200);
+    }
+
+    /* Info Alert */
+    .info-alert {
+        background: white;
+        border-radius: 16px;
+        padding: 1.25rem;
+        box-shadow: var(--shadow);
+        border: 1px solid var(--gray-200);
+    }
+
+    /* Buttons */
+    .btn-primary {
+        background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+        border: none;
+        border-radius: 12px;
+        font-weight: 600;
+    }
+
+    .btn-primary:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 25px rgba(37, 99, 235, 0.3);
+    }
+
+    .btn-outline-primary {
+        border: 2px solid var(--primary);
+        color: var(--primary);
+        border-radius: 12px;
+        font-weight: 600;
+    }
+
+    .btn-outline-primary:hover {
+        background: var(--primary);
+        color: white;
+        transform: translateY(-2px);
+    }
+
+    /* Responsive */
+    @@media (max-width: 768px) {
+        .success-card-header h1 {
+            font-size: 2rem;
+        }
+        
+        .success-card-body {
+            padding: 1.5rem;
+        }
+        
+        .timeline {
+            padding-left: 1.5rem;
+        }
+        
+        .summary-item {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 0.25rem;
+        }
+    }
+</style>

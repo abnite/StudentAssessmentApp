@@ -1,0 +1,588 @@
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@model StudentAssessmentApp.ViewModels.GroupsListVm
+
+@{
+    ViewData["Title"] = "All Groups";
+    Layout = "_BackendLayout";
+
+    List<int> PagesToShow(int current, int total)
+    {
+        var set = new SortedSet<int>();
+        for (int i = 1; i <= Math.Min(5, total); i++) set.Add(i);
+        for (int i = Math.Max(1, current - 1); i <= Math.Min(total, current + 1); i++) set.Add(i);
+        for (int i = Math.Max(1, total - 2); i <= total; i++) set.Add(i);
+        return set.ToList();
+    }
+
+    var pageList = PagesToShow(Model.PageIndex, Model.TotalPages);
+
+    var getTotalGroup = Model.TotalItems + Model.ArchivedGroups;
+}
+
+<div class="page-header">
+    <h1 class="page-title">Assessment Groups</h1>
+    <div class="page-breadcrumb">
+        <span class="breadcrumb-item">
+            <a asp-controller="Dashboard" asp-action="Index">Dashboard</a>
+        </span>
+        <i class="fas fa-chevron-right"></i>
+        <span class="breadcrumb-item active">Groups</span>
+    </div>
+</div>
+
+<!-- Stats Cards -->
+<div class="row mb-4">
+    <div class="col-md-4">
+        <div class="stat-card bg-primary">
+            <div class="stat-icon">
+                <i class="fas fa-layer-group"></i>
+            </div>
+            <div class="stat-details">
+                <span class="stat-label">Total Groups</span>
+                <span class="stat-value">@getTotalGroup</span>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <div class="stat-card bg-info">
+            <div class="stat-icon">
+                <i class="fas fa-tag"></i>
+            </div>
+            <div class="stat-details">
+                <span class="stat-label">Active Groups</span>
+                <span class="stat-value">@Model.Rows.Count(g => !g.IsArchived)</span>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <div class="stat-card bg-secondary">
+            <div class="stat-icon">
+                <i class="fas fa-archive"></i>
+            </div>
+            <div class="stat-details">
+                <span class="stat-label">Archived</span>
+                <span class="stat-value">
+                    <a asp-action="ArchivedGroups" class="text-white text-decoration-none">
+                        @Model.ArchivedGroups <i class="fas fa-arrow-right ms-1"></i>
+                    </a>
+                </span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Action Bar -->
+<div class="action-bar mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div class="action-bar-left">
+            <h5 class="mb-0">All Groups</h5>
+            <span class="text-muted small">Page @Model.PageIndex of @Model.TotalPages</span>
+        </div>
+        <div class="action-bar-right">
+            <a asp-controller="Dashboard" asp-action="ArchivedGroups" class="btn btn-outline-secondary me-2">
+                <i class="fas fa-archive me-2"></i>View Archived
+            </a>
+            <a asp-controller="AdvisorWizard" asp-action="Step1" class="btn btn-primary">
+                <i class="fas fa-plus-circle me-2"></i>Create New Group
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- Groups Table -->
+<div class="card">
+    <div class="card-body p-0">
+        @if (!Model.Rows.Any())
+        {
+            <div class="empty-state p-5 text-center">
+                <i class="fas fa-folder-open fa-4x text-muted mb-3"></i>
+                <h5 class="text-muted">No groups found</h5>
+                <p class="text-muted mb-3">Get started by creating your first assessment group.</p>
+                <a asp-controller="AdvisorWizard" asp-action="Step1" class="btn btn-primary">
+                    <i class="fas fa-plus-circle me-2"></i>Create Group
+                </a>
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="bg-light">
+                        <tr>
+                            <th>Group Name</th>
+                            <th>Created</th>
+                            <th class="text-center">Skills</th>
+                            <th class="text-center">Invites</th>
+                            <th class="text-center">Pending</th>
+                            <th class="text-center">Submitted</th>
+                            <th class="text-center">Completed</th>
+                            <th class="text-center">Join Link</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var group in Model.Rows.Where(g => !g.IsArchived))
+                        {
+                            <tr>
+                                <td>
+                                    <div class="d-flex align-items-center">
+                                        <div class="group-icon bg-primary-soft me-3">
+                                            <i class="fas fa-users text-primary"></i>
+                                        </div>
+                                        <div>
+                                            <strong>@group.Name</strong>
+                                            @if (group.IsArchived)
+                                            {
+                                                <span class="badge bg-secondary ms-2">Archived</span>
+                                            }
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>
+                                    <div class="d-flex align-items-center">
+                                        <i class="fas fa-calendar-alt text-muted me-2"></i>
+                                        <span>@group.DateAdded?.ToString("MMM dd, yyyy")</span>
+                                    </div>
+                                </td>
+                                <td class="text-center">
+                                    <span class="badge bg-info">@group.SkillsCount</span>
+                                </td>
+                                <td class="text-center">
+                                    <span class="badge bg-primary">@group.InvitationsTotal</span>
+                                </td>
+                                <td class="text-center">
+                                    @if (group.InvitationsPending > 0)
+                                    {
+                                        <span class="badge bg-warning">@group.InvitationsPending</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-light text-muted">0</span>
+                                    }
+                                </td>
+                                <td class="text-center">
+                                    <span class="badge bg-info">@group.SubmittedCount</span>
+                                </td>
+                                <td class="text-center">
+                                    <span class="badge bg-success">@group.CompletedCount</span>
+                                </td>
+                                <td class="text-center">
+                                    @if (!group.HasJoinLink)
+                                    {
+                                        <span class="badge bg-secondary">None</span>
+                                    }
+                                    else if (group.JoinLinkActive)
+                                    {
+                                        <span class="badge bg-success">Active</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-warning text-dark">Off</span>
+                                    }
+                                </td>
+                                <td class="text-end">
+                                    <div class="btn-group">
+                                        <a asp-action="GroupDetail" asp-controller="Dashboard" asp-route-id="@group.Id"
+                                           class="btn btn-sm btn-outline-primary" data-bs-toggle="tooltip" title="Group detail & join link">
+                                            <i class="fas fa-gear"></i>
+                                        </a>
+                                        @if (!group.AnyInvitations)
+                                        {
+                                            <a asp-controller="AdvisorWizard" asp-action="Step2_Skills" asp-route-id="@group.Id"
+                                               class="btn btn-sm btn-outline-primary" data-bs-toggle="tooltip" title="Continue Setup">
+                                                <i class="fas fa-play"></i>
+                                            </a>
+                                            <a asp-controller="AdvisorWizard" asp-action="Step4_AddRecipients" asp-route-id="@group.Id"
+                                               class="btn btn-sm btn-outline-info" data-bs-toggle="tooltip" title="Add Recipients">
+                                                <i class="fas fa-user-plus"></i>
+                                            </a>
+                                            <button type="button" class="btn btn-sm btn-outline-danger"
+                                                    onclick="confirmDelete('@group.Id', '@group.Name')"
+                                                    data-bs-toggle="tooltip" title="Delete Group">
+                                                <i class="fas fa-trash"></i>
+                                            </button>
+                                        }
+                                        else
+                                        {
+                                            <a asp-controller="Reviews" asp-action="ByGroup" asp-route-groupId="@group.Id"
+                                               class="btn btn-sm btn-outline-primary" data-bs-toggle="tooltip" title="View Reviews">
+                                                <i class="fas fa-clipboard-list"></i>
+                                            </a>
+                                            <a asp-controller="AdvisorWizard" asp-action="Step5_Send" asp-route-id="@group.Id"
+                                               class="btn btn-sm btn-outline-warning" data-bs-toggle="tooltip" title="Resend Pending (@group.InvitationsPending)">
+                                                <i class="fas fa-paper-plane"></i>
+                                            </a>
+                                        }
+                                        <button type="button" class="btn btn-sm btn-outline-secondary"
+                                                onclick="confirmArchive('@group.Id', '@group.Name')"
+                                                data-bs-toggle="tooltip" title="Archive Group">
+                                            <i class="fas fa-archive"></i>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Pagination -->
+            @if (Model.TotalPages > 1)
+            {
+                <div class="pagination-wrapper p-3 border-top">
+                    <nav aria-label="Groups pagination">
+                        <ul class="pagination justify-content-center mb-0">
+                            <li class="page-item @(Model.PageIndex <= 1 ? "disabled" : "")">
+                                <a class="page-link" asp-route-page="@(Model.PageIndex - 1)" aria-label="Previous">
+                                    <i class="fas fa-chevron-left"></i>
+                                </a>
+                            </li>
+
+                            @{
+                                int prevShown = 0;
+                                foreach (var p in pageList)
+                                {
+                                    if (prevShown > 0 && p != prevShown + 1)
+                                    {
+                                        <li class="page-item disabled">
+                                            <span class="page-link">…</span>
+                                        </li>
+                                    }
+
+                                    <li class="page-item @(p == Model.PageIndex ? "active" : "")">
+                                        <a class="page-link" asp-route-page="@p">@p</a>
+                                    </li>
+                                    prevShown = p;
+                                }
+                            }
+
+                            <li class="page-item @(Model.PageIndex >= Model.TotalPages ? "disabled" : "")">
+                                <a class="page-link" asp-route-page="@(Model.PageIndex + 1)" aria-label="Next">
+                                    <i class="fas fa-chevron-right"></i>
+                                </a>
+                            </li>
+                        </ul>
+                    </nav>
+                </div>
+            }
+        }
+    </div>
+</div>
+
+<style>
+    /* Stat Cards */
+    .stat-card {
+        border-radius: 16px;
+        padding: 1.5rem;
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        color: white;
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+        transition: all 0.3s ease;
+        height: 100%;
+    }
+
+    .stat-card:hover {
+        transform: translateY(-5px);
+        box-shadow: 0 15px 35px rgba(0, 0, 0, 0.15);
+    }
+
+    .stat-card.bg-primary {
+        background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+    }
+
+    .stat-card.bg-info {
+        background: linear-gradient(135deg, #06b6d4 0%, #0891b2 100%);
+    }
+
+    .stat-card.bg-secondary {
+        background: linear-gradient(135deg, #6b7280 0%, #4b5563 100%);
+    }
+
+    .stat-icon {
+        width: 60px;
+        height: 60px;
+        background: rgba(255, 255, 255, 0.2);
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 2rem;
+    }
+
+    .stat-details {
+        flex: 1;
+    }
+
+    .stat-label {
+        font-size: 0.85rem;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        opacity: 0.9;
+        display: block;
+        margin-bottom: 0.25rem;
+    }
+
+    .stat-value {
+        font-size: 1.5rem;
+        font-weight: 700;
+        line-height: 1.2;
+        display: block;
+    }
+
+    .stat-value a:hover {
+        text-decoration: underline !important;
+    }
+
+    /* Action Bar */
+    .action-bar {
+        background: white;
+        border-radius: 12px;
+        padding: 1rem 1.5rem;
+        box-shadow: var(--shadow);
+        border: 1px solid var(--gray-200);
+    }
+
+    /* Group Icon */
+    .group-icon {
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .bg-primary-soft {
+        background: rgba(37, 99, 235, 0.1);
+    }
+
+    /* Table */
+    .table {
+        margin-bottom: 0;
+    }
+
+    .table th {
+        font-weight: 600;
+        font-size: 0.9rem;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        color: var(--gray-600);
+        border-bottom-width: 1px;
+        padding: 1rem;
+    }
+
+    .table td {
+        padding: 1rem;
+        vertical-align: middle;
+    }
+
+    .table-hover tbody tr:hover {
+        background: var(--gray-50);
+    }
+
+    /* Badges */
+    .badge {
+        padding: 0.5rem 0.75rem;
+        font-weight: 500;
+        border-radius: 40px;
+    }
+
+    .badge.bg-warning {
+        background: #fef3c7 !important;
+        color: #92400e;
+    }
+
+    .badge.bg-info {
+        background: #e0f2fe !important;
+        color: #0369a1;
+    }
+
+    .badge.bg-primary {
+        background: #dbeafe !important;
+        color: #1e40af;
+    }
+
+    .badge.bg-success {
+        background: #d1fae5 !important;
+        color: #065f46;
+    }
+
+    .badge.bg-light {
+        background: var(--gray-200) !important;
+        color: var(--gray-600);
+    }
+
+    /* Button Group */
+    .btn-group {
+        gap: 0.25rem;
+    }
+
+    .btn-group .btn {
+        width: 34px;
+        height: 34px;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 8px !important;
+        border: 1px solid var(--gray-200);
+    }
+
+    .btn-group .btn:hover {
+        background: var(--gray-100);
+        border-color: var(--gray-300);
+    }
+
+    .btn-outline-primary:hover {
+        background: var(--primary);
+        color: white;
+        border-color: var(--primary);
+    }
+
+    .btn-outline-info:hover {
+        background: var(--info);
+        color: white;
+        border-color: var(--info);
+    }
+
+    .btn-outline-warning:hover {
+        background: var(--warning);
+        color: white;
+        border-color: var(--warning);
+    }
+
+    .btn-outline-danger:hover {
+        background: var(--danger);
+        color: white;
+        border-color: var(--danger);
+    }
+
+    .btn-outline-secondary:hover {
+        background: var(--gray-600);
+        color: white;
+        border-color: var(--gray-600);
+    }
+
+    /* Pagination */
+    .pagination {
+        gap: 0.25rem;
+    }
+
+    .page-link {
+        border: none;
+        border-radius: 8px !important;
+        padding: 0.5rem 0.75rem;
+        color: var(--gray-600);
+        font-weight: 500;
+        min-width: 38px;
+        text-align: center;
+    }
+
+    .page-link:hover {
+        background: var(--gray-100);
+        color: var(--primary);
+    }
+
+    .page-item.active .page-link {
+        background: var(--primary);
+        color: white;
+    }
+
+    .page-item.disabled .page-link {
+        background: var(--gray-100);
+        color: var(--gray-400);
+    }
+
+    /* Empty State */
+    .empty-state {
+        background: var(--gray-50);
+        border-radius: 16px;
+    }
+
+    /* Responsive */
+    @@media (max-width: 768px) {
+        .stat-card {
+            padding: 1rem;
+        }
+        
+        .stat-icon {
+            width: 50px;
+            height: 50px;
+            font-size: 1.5rem;
+        }
+        
+        .stat-value {
+            font-size: 1.2rem;
+        }
+        
+        .action-bar {
+            flex-direction: column;
+            text-align: center;
+        }
+        
+        .action-bar-right {
+            width: 100%;
+        }
+        
+        .action-bar-right .btn {
+            width: 100%;
+            margin: 0.25rem 0 !important;
+        }
+    }
+</style>
+
+@section Scripts {
+    <script>
+        function confirmArchive(groupId, groupName) {
+            if (confirm(`Archive "${groupName}"?\n\nArchived groups can be restored later.`)) {
+                const form = document.createElement('form');
+                form.method = 'POST';
+                form.action = '@Url.Action("ArchiveGroup", "Dashboard")';
+                
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = 'groupId';
+                input.value = groupId;
+                form.appendChild(input);
+                
+                const token = document.querySelector('input[name="__RequestVerificationToken"]');
+                if (token) form.appendChild(token.cloneNode());
+                
+                document.body.appendChild(form);
+                form.submit();
+            }
+        }
+        
+        function confirmDelete(groupId, groupName) {
+            if (confirm(`⚠️ Delete "${groupName}"?\n\nThis action CANNOT be undone!\n\nNote: Groups with student responses must be archived instead.`)) {
+                const form = document.createElement('form');
+                form.method = 'POST';
+                form.action = '@Url.Action("DeleteGroup", "Dashboard")';
+                
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = 'groupId';
+                input.value = groupId;
+                form.appendChild(input);
+                
+                const token = document.querySelector('input[name="__RequestVerificationToken"]');
+                if (token) form.appendChild(token.cloneNode());
+                
+                document.body.appendChild(form);
+                form.submit();
+            }
+        }
+
+        // Initialize tooltips
+        document.addEventListener('DOMContentLoaded', function() {
+            const tooltips = document.querySelectorAll('[data-bs-toggle="tooltip"]');
+            tooltips.forEach(t => new bootstrap.Tooltip(t));
+        });
+    </script>
+}
+
+@Html.AntiForgeryToken()

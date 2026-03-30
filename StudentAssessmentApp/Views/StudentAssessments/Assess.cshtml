@@ -1,0 +1,784 @@
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@model StudentAssessmentApp.ViewModels.StudentAssessmentVm
+
+@{
+    ViewData["Title"] = "Self Assessment";
+    Layout = "_BackendLayout";
+    var total = Model?.Ratings?.Count ?? 0;
+    // True if the server has saved at least one rating for this assessment.
+    // StudentAssessmentId is only populated after the first SaveRating call.
+    var hasSavedData = !string.IsNullOrWhiteSpace(Model.StudentAssessmentId)
+                       && (Model.Ratings?.Any(r => r.Current > 0 || r.Target > 0) == true);
+}
+
+<div class="page-header">
+    <h1 class="page-title">@Model.GroupName – Self Assessment</h1>
+    <div class="page-breadcrumb">
+        <span class="breadcrumb-item">
+            <a asp-controller="StudentDashboard" asp-action="Index">Dashboard</a>
+        </span>
+        <i class="fas fa-chevron-right"></i>
+        <span class="breadcrumb-item active">Assessment</span>
+    </div>
+</div>
+
+<!-- Progress Overview -->
+<div class="progress-overview mb-4">
+    <div class="row align-items-center">
+        <div class="col-md-8">
+            <h5>Assessment Progress</h5>
+            <p class="text-muted mb-md-0">
+                Rate your current level and set your target for
+                @{
+                    var targetText = Model.TargetMonths switch
+                    {
+                        0 or 12 => "the next year",
+                        1 => "the next month",
+                        _ => $"the next {Model.TargetMonths} months"
+                    };
+                }
+                <strong>@targetText</strong>
+            </p>
+        </div>
+        <div class="col-md-4">
+            <div class="progress-stats">
+                <div class="progress-circle" data-progress="0" id="progressCircle">
+                    <span id="progressPercent">0%</span>
+                </div>
+                <div class="progress-text">
+                    <span id="completedCount">0</span>/@total skills completed
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Assessment Form -->
+<form asp-action="SaveRating" method="post" id="assessmentForm">
+    <input type="hidden" name="StudentAssessmentId" value="@Model.StudentAssessmentId" />
+    <input type="hidden" name="GroupId" value="@Model.GroupId" />
+
+    <!-- Skill Cards -->
+    <div class="row g-4 mb-5">
+        @for (int i = 0; i < Model.Ratings.Count; i++)
+        {
+            var rating = Model.Ratings[i];
+            var importanceClass = rating.Importance switch
+            {
+                ImportanceLevel.Extremely => "critical",
+                ImportanceLevel.Very => "very-important",
+                ImportanceLevel.Neutral => "important",
+                ImportanceLevel.Slightly => "moderate",
+                ImportanceLevel.Low => "slight",
+                _ => "not-important"
+            };
+
+            <div class="col-12">
+                <div class="skill-card" data-skill-id="@rating.SkillId">
+                    <div class="skill-card-header">
+                        <div class="skill-title">
+                            <h4>@rating.SkillName</h4>
+                            <span class="importance-badge @importanceClass">
+                                @rating.Importance
+                            </span>
+                        </div>
+                        <input type="hidden" name="Ratings[@i].SkillId" value="@rating.SkillId" />
+                    </div>
+
+                    <div class="skill-card-body">
+                        <div class="row">
+                            <!-- Current Rating -->
+                            <div class="col-md-6">
+                                <div class="rating-section">
+                                    <label class="rating-label">
+                                        <i class="fas fa-user me-2"></i>Current Level
+                                    </label>
+                                    <div class="rating-control">
+                                        <input type="range"
+                                               class="rating-slider"
+                                               name="Ratings[@i].Current"
+                                               min="1" max="5" step="1"
+                                               value="@rating.Current"
+                                               data-rating="current"
+                                               data-index="@i" />
+                                        <div class="rating-value" id="currentValue_@i">
+                                            <span class="value-badge">@rating.Current</span>
+                                        </div>
+                                    </div>
+                                    <div class="rating-labels">
+                                        <span>Novice</span>
+                                        <span>Beginner</span>
+                                        <span>Intermediate</span>
+                                        <span>Advanced</span>
+                                        <span>Expert</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Target Rating -->
+                            <div class="col-md-6">
+                                <div class="rating-section">
+                                    <label class="rating-label">
+                                        <i class="fas fa-bullseye me-2"></i>Target Level
+                                    </label>
+                                    <div class="rating-control">
+                                        <input type="range"
+                                               class="rating-slider"
+                                               name="Ratings[@i].Target"
+                                               min="1" max="5" step="1"
+                                               value="@rating.Target"
+                                               data-rating="target"
+                                               data-index="@i" />
+                                        <div class="rating-value" id="targetValue_@i">
+                                            <span class="value-badge">@rating.Target</span>
+                                        </div>
+                                    </div>
+                                    <div class="rating-labels">
+                                        <span>Novice</span>
+                                        <span>Beginner</span>
+                                        <span>Intermediate</span>
+                                        <span>Advanced</span>
+                                        <span>Expert</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Notes -->
+                            <div class="col-12 mt-3">
+                                <div class="notes-section">
+                                    <label class="notes-label">
+                                        <i class="fas fa-pen me-2"></i>Notes (optional)
+                                    </label>
+                                    <input type="text"
+                                           class="notes-input"
+                                           name="Ratings[@i].Note"
+                                           value="@rating.Note"
+                                           placeholder="Add any comments about your rating..." />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Gap Indicator -->
+                    <div class="skill-card-footer">
+                        <div class="gap-indicator">
+                            <span class="gap-label">Growth Gap:</span>
+                            <span class="gap-value" id="gap_@i">
+                                @(rating.Target - rating.Current)
+                            </span>
+                        </div>
+                        <small class="text-muted">Skill @(i+1) of @total</small>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <!-- Action Bar -->
+    <div class="action-bar-sticky">
+        <div class="container">
+            <div class="d-flex flex-wrap justify-content-between align-items-center py-3">
+                <div class="save-status" id="saveStatus">
+                    <i class="fas fa-save me-2"></i>
+                    <span>All changes saved</span>
+                </div>
+                <div class="action-buttons">
+                    <button type="submit" class="btn btn-outline-primary me-2" id="saveDraftBtn">
+                        <i class="fas fa-save me-2"></i>Save Draft
+                    </button>
+                    <button type="button"
+                            class="btn btn-success"
+                            id="submitBtn"
+                            @(!hasSavedData ? "disabled" : "")
+                            title="@(!hasSavedData ? "Save your assessment before submitting" : "Submit your assessment")">
+                        <i class="fas fa-check-circle me-2"></i>Submit Assessment
+                    </button>
+                    <div id="saveFirstAlert" class="save-first-alert @(hasSavedData ? "d-none" : "")">
+                        <i class="fas fa-exclamation-triangle me-1"></i>
+                        Please <strong>Save Draft</strong> before submitting
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</form>
+
+<!-- Submit Confirmation Modal -->
+<div class="modal fade" id="submitModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="fas fa-paper-plane text-success me-2"></i>
+                    Submit Assessment
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+
+                <!-- Shown while auto-saving before submit -->
+                <div id="modalSavingState" class="text-center py-4 d-none">
+                    <div class="spinner-border text-success mb-3" style="width:2.5rem;height:2.5rem" role="status"></div>
+                    <p class="mb-0 fw-semibold">Saving your latest changes…</p>
+                    <small class="text-muted">Please wait — this only takes a moment.</small>
+                </div>
+
+                <!-- Shown once save is complete (or if already saved) -->
+                <div id="modalConfirmState">
+                    <div class="text-center mb-4">
+                        <div class="confirm-icon">
+                            <i class="fas fa-check-circle"></i>
+                        </div>
+                        <h6 class="mt-3">Ready to submit your assessment?</h6>
+                    </div>
+
+                    <div class="alert alert-info">
+                        <i class="fas fa-info-circle me-2"></i>
+                        <div>
+                            <strong>Before you submit:</strong>
+                            <ul class="mb-0 mt-2 small">
+                                <li>Review your ratings for all @total skills</li>
+                                <li>Once submitted, you cannot make changes</li>
+                                <li>Your advisor will review and provide feedback</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div><!-- end modalConfirmState -->
+            </div>
+            <div class="modal-footer" id="modalConfirmFooter">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+                    <i class="fas fa-times me-2"></i>Cancel
+                </button>
+                <form asp-action="Submit" method="post" class="d-inline" id="submitForm">
+                    <input type="hidden" name="studentAssessmentId" value="@Model.StudentAssessmentId" />
+                    <button type="submit" class="btn btn-success">
+                        <i class="fas fa-check-circle me-2"></i>Yes, Submit
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    /* Progress Overview */
+    .progress-overview {
+        background: white;
+        border-radius: 16px;
+        padding: 1.5rem;
+        box-shadow: var(--shadow);
+        border: 1px solid var(--gray-200);
+    }
+
+    .progress-stats {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        justify-content: flex-end;
+    }
+
+    .progress-circle {
+        width: 60px;
+        height: 60px;
+        border-radius: 50%;
+        background: conic-gradient(var(--primary) 0deg, var(--gray-200) 0deg);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 600;
+        color: var(--primary);
+    }
+
+    .progress-text {
+        font-size: 0.95rem;
+        color: var(--gray-600);
+    }
+
+    /* Skill Cards */
+    .skill-card {
+        background: white;
+        border-radius: 20px;
+        box-shadow: var(--shadow);
+        border: 1px solid var(--gray-200);
+        overflow: hidden;
+        transition: all 0.3s ease;
+    }
+
+        .skill-card:hover {
+            transform: translateY(-5px);
+            box-shadow: var(--shadow-lg);
+            border-color: var(--primary);
+        }
+
+    .skill-card-header {
+        background: linear-gradient(135deg, var(--gray-50) 0%, white 100%);
+        padding: 1.25rem 1.5rem;
+        border-bottom: 1px solid var(--gray-200);
+    }
+
+    .skill-title {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 1rem;
+    }
+
+        .skill-title h4 {
+            font-size: 1.25rem;
+            font-weight: 600;
+            color: var(--gray-900);
+            margin: 0;
+        }
+
+    .importance-badge {
+        padding: 0.4rem 1rem;
+        border-radius: 40px;
+        font-size: 0.85rem;
+        font-weight: 600;
+    }
+
+        .importance-badge.critical {
+            background: #fee2e2;
+            color: #dc2626;
+        }
+
+        .importance-badge.very-important {
+            background: #fef3c7;
+            color: #d97706;
+        }
+
+        .importance-badge.important {
+            background: #dbeafe;
+            color: #2563eb;
+        }
+
+        .importance-badge.moderate {
+            background: #e0f2fe;
+            color: #0891b2;
+        }
+
+        .importance-badge.slight {
+            background: #f3f4f6;
+            color: #6b7280;
+        }
+
+        .importance-badge.not-important {
+            background: #f9fafb;
+            color: #9ca3af;
+        }
+
+    .skill-card-body {
+        padding: 1.5rem;
+    }
+
+    .rating-section {
+        margin-bottom: 1rem;
+    }
+
+    .rating-label {
+        display: block;
+        font-weight: 600;
+        font-size: 0.9rem;
+        color: var(--gray-700);
+        margin-bottom: 1rem;
+    }
+
+    .rating-control {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        margin-bottom: 0.5rem;
+    }
+
+    .rating-slider {
+        flex: 1;
+        height: 6px;
+        -webkit-appearance: none;
+        background: linear-gradient(90deg, #ef4444 0%, #f59e0b 25%, #fbbf24 50%, #34d399 75%, #10b981 100%);
+        border-radius: 3px;
+    }
+
+        .rating-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 20px;
+            height: 20px;
+            background: white;
+            border: 2px solid var(--primary);
+            border-radius: 50%;
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+            transition: all 0.2s ease;
+        }
+
+            .rating-slider::-webkit-slider-thumb:hover {
+                transform: scale(1.2);
+                background: var(--primary);
+            }
+
+    .value-badge {
+        display: inline-block;
+        width: 40px;
+        height: 40px;
+        background: var(--primary);
+        color: white;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 700;
+        font-size: 1.1rem;
+        box-shadow: 0 4px 10px rgba(37, 99, 235, 0.3);
+    }
+
+    .rating-labels {
+        display: flex;
+        justify-content: space-between;
+        font-size: 0.7rem;
+        color: var(--gray-500);
+        margin-top: 0.25rem;
+    }
+
+    .notes-section {
+        background: var(--gray-50);
+        border-radius: 12px;
+        padding: 1rem;
+    }
+
+    .notes-label {
+        display: block;
+        font-weight: 500;
+        font-size: 0.9rem;
+        color: var(--gray-700);
+        margin-bottom: 0.5rem;
+    }
+
+    .notes-input {
+        width: 100%;
+        padding: 0.75rem 1rem;
+        border: 2px solid var(--gray-200);
+        border-radius: 10px;
+        font-size: 0.95rem;
+        transition: all 0.2s ease;
+    }
+
+        .notes-input:focus {
+            border-color: var(--primary);
+            outline: none;
+            box-shadow: 0 0 0 4px var(--primary-soft);
+        }
+
+    .skill-card-footer {
+        background: var(--gray-50);
+        padding: 1rem 1.5rem;
+        border-top: 1px solid var(--gray-200);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .gap-indicator {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .gap-label {
+        font-size: 0.85rem;
+        color: var(--gray-600);
+    }
+
+    .gap-value {
+        font-weight: 700;
+        font-size: 1.1rem;
+        color: var(--primary);
+    }
+
+    /* Action Bar */
+    .action-bar-sticky {
+        position: sticky;
+        bottom: 0;
+        background: rgba(255, 255, 255, 0.95);
+        backdrop-filter: blur(10px);
+        border-top: 1px solid var(--gray-200);
+        z-index: 1000;
+        margin-top: 2rem;
+    }
+
+    .save-status {
+        display: flex;
+        align-items: center;
+        color: var(--gray-600);
+        font-size: 0.95rem;
+    }
+
+        .save-status i {
+            color: var(--success);
+        }
+
+    .action-buttons .btn {
+        padding: 0.75rem 1.5rem;
+        border-radius: 12px;
+        font-weight: 600;
+    }
+
+    /* Modal */
+    .confirm-icon {
+        width: 80px;
+        height: 80px;
+        background: linear-gradient(135deg, #10b98120 0%, #05966920 100%);
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin: 0 auto;
+    }
+
+        .confirm-icon i {
+            font-size: 2.5rem;
+            color: var(--success);
+        }
+
+    /* Save-first alert */
+    .save-first-alert {
+        margin-top: .5rem;
+        font-size: .82rem;
+        color: #92400e;
+        background: #fef3c7;
+        border-left: 3px solid #f59e0b;
+        padding: .35rem .75rem;
+        border-radius: 0 6px 6px 0;
+    }
+
+    /* Responsive */
+    @@media (max-width: 768px) {
+        .progress-stats {
+            justify-content: center;
+            margin-top: 1rem;
+        }
+
+        .skill-title {
+            flex-direction: column;
+            align-items: flex-start;
+        }
+
+        .rating-control {
+            flex-direction: column;
+        }
+
+        .action-buttons {
+            width: 100%;
+        }
+
+            .action-buttons .btn {
+                width: 100%;
+                margin: 0.25rem 0 !important;
+            }
+    }
+</style>
+
+@section Scripts {
+    <script>
+        (function() {
+            // Initialize sliders
+            const sliders = document.querySelectorAll('.rating-slider');
+            const totalSkills = @total;
+
+            // Update value displays and progress
+            function updateValue(slider) {
+                const index = slider.dataset.index;
+                const type = slider.dataset.rating;
+                const value = slider.value;
+
+                // Update bubble
+                const targetId = type === 'current' ? `currentValue_${index}` : `targetValue_${index}`;
+                document.getElementById(targetId).querySelector('.value-badge').textContent = value;
+
+                // Update gap
+                const current = document.querySelector(`input[data-rating="current"][data-index="${index}"]`).value;
+                const target = document.querySelector(`input[data-rating="target"][data-index="${index}"]`).value;
+                const gap = target - current;
+                document.getElementById(`gap_${index}`).textContent = gap;
+
+                updateProgress();
+                markDirty();
+            }
+
+            // Calculate overall progress
+            function updateProgress() {
+                let completed = 0;
+
+                for (let i = 0; i < totalSkills; i++) {
+                    const current = document.querySelector(`input[data-rating="current"][data-index="${i}"]`).value;
+                    const target = document.querySelector(`input[data-rating="target"][data-index="${i}"]`).value;
+
+                    if (current >= 1 && target >= 1) completed++;
+                }
+
+                const percent = Math.round((completed / totalSkills) * 100);
+                document.getElementById('completedCount').textContent = completed;
+                document.getElementById('progressPercent').textContent = percent + '%';
+
+                // Update circular progress
+                const circle = document.getElementById('progressCircle');
+                const degrees = (percent / 100) * 360;
+                circle.style.background = `conic-gradient(var(--primary) ${degrees}deg, var(--gray-200) ${degrees}deg)`;
+            }
+
+            // Track unsaved changes
+            let dirty = false;
+
+            function markDirty() {
+                dirty = true;
+                document.getElementById('saveStatus').innerHTML =
+                    '<i class="fas fa-save text-warning me-2"></i><span>Unsaved changes — please save before submitting</span>';
+
+                // Disable submit whenever there are unsaved changes
+                const submitBtn   = document.getElementById('submitBtn');
+                const alertEl     = document.getElementById('saveFirstAlert');
+                if (submitBtn)  { submitBtn.disabled = true; submitBtn.title = 'Save your changes before submitting'; }
+                if (alertEl)    { alertEl.classList.remove('d-none'); }
+            }
+
+            // Called after a successful save — re-enables Submit
+            function markSaved() {
+                dirty = false;
+                document.getElementById('saveStatus').innerHTML =
+                    '<i class="fas fa-save text-success me-2"></i><span>All changes saved</span>';
+
+                const submitBtn = document.getElementById('submitBtn');
+                const alertEl   = document.getElementById('saveFirstAlert');
+                if (submitBtn)  { submitBtn.disabled = false; submitBtn.title = 'Submit your assessment'; }
+                if (alertEl)    { alertEl.classList.add('d-none'); }
+            }
+
+            // Auto-save every 30 seconds
+            setInterval(() => {
+                if (!dirty) return;
+
+                const form = document.getElementById('assessmentForm');
+                const formData = new FormData(form);
+
+                fetch(form.action, {
+                    method: 'POST',
+                    body: formData,
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest'
+                    }
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        markSaved();
+                    }
+                })
+                .catch(() => {
+                    document.getElementById('saveStatus').innerHTML = '<i class="fas fa-exclamation-triangle text-danger me-2"></i><span>Save failed</span>';
+                });
+            }, 30000);
+
+            // Event listeners
+            sliders.forEach(slider => {
+                slider.addEventListener('input', function() {
+                    updateValue(this);
+                });
+            });
+
+            // ── Shared save helper — returns true on success ─────────────────
+            async function performSave() {
+                const form     = document.getElementById('assessmentForm');
+                const formData = new FormData(form);
+
+                const response = await fetch(form.action, {
+                    method: 'POST',
+                    body: formData,
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                });
+
+                if (!response.ok) throw new Error('Save failed');
+                markSaved();
+                return true;
+            }
+
+            // ── Save Draft button ────────────────────────────────────────────
+            document.getElementById('saveDraftBtn').addEventListener('click', async function(e) {
+                e.preventDefault();
+
+                const btn = this;
+                btn.disabled = true;
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Saving...';
+                document.getElementById('saveStatus').innerHTML =
+                    '<i class="fas fa-spinner fa-spin me-2"></i><span>Saving...</span>';
+
+                try {
+                    await performSave();
+                } catch {
+                    document.getElementById('saveStatus').innerHTML =
+                        '<i class="fas fa-exclamation-triangle text-danger me-2"></i><span>Save failed — please try again</span>';
+                } finally {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="fas fa-save me-2"></i>Save Draft';
+                }
+            });
+
+            // ── Submit Assessment button ──────────────────────────────────────
+            // Behaviour:
+            //   • Never saved at all (hasSavedData=false, dirty=true)  → stays disabled, hint shown
+            //   • Saved at least once + currently dirty                 → auto-saves first, then opens modal
+            //   • Saved and no pending changes                          → opens modal directly
+            document.getElementById('submitBtn').addEventListener('click', async function() {
+                const modal          = new bootstrap.Modal(document.getElementById('submitModal'));
+                const savingState    = document.getElementById('modalSavingState');
+                const confirmState   = document.getElementById('modalConfirmState');
+                const confirmFooter  = document.getElementById('modalConfirmFooter');
+
+                if (!dirty) {
+                    // Already saved — open straight to confirm
+                    savingState.classList.add('d-none');
+                    confirmState.classList.remove('d-none');
+                    if (confirmFooter) confirmFooter.classList.remove('d-none');
+                    modal.show();
+                    return;
+                }
+
+                // Has unsaved changes — show modal in saving state first
+                savingState.classList.remove('d-none');
+                confirmState.classList.add('d-none');
+                if (confirmFooter) confirmFooter.classList.add('d-none');
+
+                // Update the button to show it's working
+                this.disabled = true;
+                this.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Saving...';
+                document.getElementById('saveStatus').innerHTML =
+                    '<i class="fas fa-spinner fa-spin me-2"></i><span>Saving before submit…</span>';
+
+                modal.show();
+
+                try {
+                    await performSave();
+
+                    // Save succeeded — transition to confirm state
+                    savingState.classList.add('d-none');
+                    confirmState.classList.remove('d-none');
+                    if (confirmFooter) confirmFooter.classList.remove('d-none');
+
+                    this.disabled = false;
+                    this.innerHTML = '<i class="fas fa-check-circle me-2"></i>Submit Assessment';
+
+                } catch {
+                    // Save failed — close modal and show error
+                    modal.hide();
+                    document.getElementById('saveStatus').innerHTML =
+                        '<i class="fas fa-exclamation-triangle text-danger me-2"></i><span>Save failed — please retry before submitting</span>';
+                    this.disabled = false;
+                    this.innerHTML = '<i class="fas fa-check-circle me-2"></i>Submit Assessment';
+                }
+            });
+
+            // Initialize on load
+            document.addEventListener('DOMContentLoaded', function() {
+                updateProgress();
+            });
+        })();
+    </script>
+}

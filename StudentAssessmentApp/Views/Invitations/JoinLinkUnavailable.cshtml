@@ -1,0 +1,30 @@
+@* ============================================================
+   FILE: Views/Invitations/JoinLinkUnavailable.cshtml  (NEW FILE)
+   Shown when a student follows a link that is disabled/expired/invalid.
+   ============================================================ *@
+@{
+    ViewData["Title"] = "Link Unavailable";
+}
+
+<div class="container mt-5">
+    <div class="row justify-content-center">
+        <div class="col-md-6 text-center">
+            <div class="card border-0 shadow-sm p-4">
+                <div class="mb-3">
+                    <i class="bi bi-link-slash text-warning" style="font-size: 3rem;"></i>
+                </div>
+                <h3 class="mb-2">This link is no longer available</h3>
+                <p class="text-muted">
+                    The join link you followed has been disabled, has expired,
+                    or does not exist. Please contact your teacher or advisor
+                    for a new link.
+                </p>
+                <hr />
+                <p class="small text-muted">
+                    Already have an account?
+                    <a asp-action="Login" asp-controller="Account">Sign in here</a>.
+                </p>
+            </div>
+        </div>
+    </div>
+</div>

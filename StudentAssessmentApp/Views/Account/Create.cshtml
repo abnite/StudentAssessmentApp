@@ -1,0 +1,406 @@
+@{
+    ViewBag.Title = "Add New User";
+    Layout = "_BackendLayout";
+}
+
+<div class="page-header">
+    <h1 class="page-title">Add New User</h1>
+    <div class="page-breadcrumb">
+        <span class="breadcrumb-item">
+            <a asp-controller="Dashboard" asp-action="Index">Dashboard</a>
+        </span>
+        <i class="fas fa-chevron-right"></i>
+        <span class="breadcrumb-item">
+            <a asp-controller="Account" asp-action="RegisteredUsers">Users</a>
+        </span>
+        <i class="fas fa-chevron-right"></i>
+        <span class="breadcrumb-item active">Add User</span>
+    </div>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <!-- Info Card -->
+        <div class="info-card mb-4">
+            <div class="d-flex align-items-center">
+                <div class="info-icon">
+                    <i class="fas fa-info-circle"></i>
+                </div>
+                <div class="info-content">
+                    <h6 class="mb-1">Creating a New User</h6>
+                    <p class="mb-0 text-muted small">
+                        The user will receive an email invitation to set up their password and complete their registration.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Form Card -->
+        <div class="card">
+            <div class="card-header">
+                <div class="d-flex align-items-center">
+                    <i class="fas fa-user-plus me-2 text-success"></i>
+                    <h5 class="mb-0">User Information</h5>
+                </div>
+            </div>
+            
+            <div class="card-body">
+                <form asp-action="Create" asp-controller="Account" method="post">
+                    @Html.AntiForgeryToken()
+
+                    <div class="row">
+                        <!-- Left Column -->
+                        <div class="col-md-6">
+                            <div class="form-group">
+                                <label class="form-label">
+                                    <i class="fas fa-user me-1"></i>First Name
+                                </label>
+                                <input class="form-control" type="text" name="FirstName" 
+                                       placeholder="Enter first name" required />
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label">
+                                    <i class="fas fa-user me-1"></i>Last Name
+                                </label>
+                                <input class="form-control" type="text" name="LastName" 
+                                       placeholder="Enter last name" required />
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label">
+                                    <i class="fas fa-envelope me-1"></i>Email Address
+                                </label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-white">
+                                        <i class="fas fa-at text-muted"></i>
+                                    </span>
+                                    <input class="form-control" type="email" name="Email" 
+                                           placeholder="user@example.com" required />
+                                </div>
+                                <small class="text-muted">The user will receive an invitation at this email</small>
+                            </div>
+                        </div>
+
+                        <!-- Right Column -->
+                        <div class="col-md-6">
+                            <div class="form-group">
+                                <label class="form-label">
+                                    <i class="fas fa-venus-mars me-1"></i>Gender
+                                </label>
+                                <select class="form-select" name="Gender">
+                                    <option value="">Select Gender</option>
+                                    <option value="Male">Male</option>
+                                    <option value="Female">Female</option>
+                                    <option value="Other">Other</option>
+                                    <option value="PreferNotToSay">Prefer not to say</option>
+                                </select>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label">
+                                    <i class="fas fa-globe me-1"></i>Country
+                                </label>
+                                <select class="form-select" name="Country">
+                                    <option value="">Select Country</option>
+                                    <option value="United States">United States</option>
+                                    <option value="Canada">Canada</option>
+                                    <option value="United Kingdom">United Kingdom</option>
+                                    <option value="Australia">Australia</option>
+                                    <option value="Other">Other</option>
+                                </select>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label">
+                                    <i class="fas fa-phone me-1"></i>Phone Number
+                                </label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-white">
+                                        <i class="fas fa-phone-alt text-muted"></i>
+                                    </span>
+                                    <input class="form-control" type="tel" name="PhoneNumber" 
+                                           placeholder="+1 (555) 000-0000" />
+                                </div>
+                                <small class="text-muted">Optional</small>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Role Selection -->
+                    <div class="form-group mt-3">
+                        <label class="form-label">
+                            <i class="fas fa-tag me-1"></i>User Role
+                        </label>
+                        <div class="role-grid">
+                            <label class="role-option">
+                                <input type="radio" name="Role" value="Student" checked />
+                                <span class="role-card">
+                                    <i class="fas fa-user-graduate text-primary"></i>
+                                    <strong>Student</strong>
+                                    <small>Can complete assessments and view feedback</small>
+                                </span>
+                            </label>
+                            
+                            <label class="role-option">
+                                <input type="radio" name="Role" value="Advisor" />
+                                <span class="role-card">
+                                    <i class="fas fa-chalkboard-teacher text-success"></i>
+                                    <strong>Advisor</strong>
+                                    <small>Can create groups and review assessments</small>
+                                </span>
+                            </label>
+                            
+                            <label class="role-option">
+                                <input type="radio" name="Role" value="Admin" />
+                                <span class="role-card">
+                                    <i class="fas fa-crown text-warning"></i>
+                                    <strong>Admin</strong>
+                                    <small>Full system access and user management</small>
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Send Invitation Option -->
+                    <div class="form-group mt-4">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="SendInvitation" 
+                                   id="sendInvitation" checked value="true" />
+                            <label class="form-check-label" for="sendInvitation">
+                                <strong>Send invitation email</strong>
+                                <span class="d-block text-muted small">
+                                    The user will receive an email with instructions to set up their account
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Form Actions -->
+                    <div class="form-actions mt-4">
+                        <div class="d-flex gap-3 justify-content-end">
+                            <a asp-action="RegisteredUsers" asp-controller="Account" 
+                               class="btn btn-outline-secondary">
+                                <i class="fas fa-times me-2"></i>Cancel
+                            </a>
+                            <button type="submit" class="btn btn-success">
+                                <i class="fas fa-user-plus me-2"></i>Create User
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Additional Notes -->
+        <div class="notes-card mt-4">
+            <div class="d-flex align-items-start">
+                <i class="fas fa-lightbulb text-warning me-3 mt-1"></i>
+                <div>
+                    <h6 class="mb-1">About User Creation</h6>
+                    <ul class="small text-muted mb-0">
+                        <li>Users will receive an email to set their password and complete registration</li>
+                        <li>Student accounts can only access their own assessments</li>
+                        <li>Advisor accounts can create groups and review student submissions</li>
+                        <li>Admin accounts have full system access including user management</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    /* Info Card */
+    .info-card {
+        background: linear-gradient(135deg, #2563eb10 0%, #1d4ed810 100%);
+        border-radius: 16px;
+        padding: 1.5rem;
+        border: 1px solid rgba(37, 99, 235, 0.2);
+    }
+
+    .info-icon {
+        width: 50px;
+        height: 50px;
+        background: white;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-right: 1.5rem;
+        box-shadow: var(--shadow);
+    }
+
+    .info-icon i {
+        font-size: 1.5rem;
+        color: var(--info);
+    }
+
+    /* Form */
+    .form-group {
+        margin-bottom: 1.5rem;
+    }
+
+    .form-label {
+        font-weight: 600;
+        font-size: 0.9rem;
+        color: var(--gray-700);
+        margin-bottom: 0.5rem;
+        display: flex;
+        align-items: center;
+    }
+
+    .form-control, .form-select {
+        border: 2px solid var(--gray-200);
+        border-radius: 12px;
+        padding: 0.75rem 1rem;
+        transition: all 0.2s ease;
+    }
+
+    .form-control:focus, .form-select:focus {
+        border-color: var(--primary);
+        box-shadow: 0 0 0 4px var(--primary-soft);
+        outline: none;
+    }
+
+    .input-group-text {
+        border: 2px solid var(--gray-200);
+        border-right: none;
+        border-radius: 12px 0 0 12px;
+    }
+
+    .input-group .form-control {
+        border-left: none;
+        border-radius: 0 12px 12px 0;
+    }
+
+    /* Role Selection */
+    .role-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 1rem;
+        margin-top: 0.5rem;
+    }
+
+    .role-option {
+        cursor: pointer;
+    }
+
+    .role-option input[type="radio"] {
+        display: none;
+    }
+
+    .role-card {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        padding: 1.5rem 1rem;
+        background: white;
+        border: 2px solid var(--gray-200);
+        border-radius: 16px;
+        transition: all 0.3s ease;
+    }
+
+    .role-card i {
+        font-size: 2rem;
+        margin-bottom: 0.5rem;
+    }
+
+    .role-card strong {
+        margin-bottom: 0.25rem;
+        color: var(--gray-900);
+    }
+
+    .role-card small {
+        font-size: 0.75rem;
+        line-height: 1.4;
+        color: var(--gray-500);
+    }
+
+    .role-option input[type="radio"]:checked + .role-card {
+        border-color: var(--primary);
+        background: var(--primary-soft);
+        transform: translateY(-5px);
+        box-shadow: 0 10px 25px rgba(37, 99, 235, 0.2);
+    }
+
+    .role-option input[type="radio"]:checked + .role-card i {
+        color: var(--primary);
+    }
+
+    /* Checkbox */
+    .form-check-input {
+        width: 1.2rem;
+        height: 1.2rem;
+        border: 2px solid var(--gray-300);
+        border-radius: 4px;
+        margin-top: 0.15rem;
+    }
+
+    .form-check-input:checked {
+        background-color: var(--success);
+        border-color: var(--success);
+    }
+
+    /* Form Actions */
+    .form-actions {
+        padding-top: 1rem;
+        border-top: 1px solid var(--gray-200);
+    }
+
+    .btn {
+        padding: 0.75rem 1.5rem;
+        border-radius: 12px;
+        font-weight: 600;
+    }
+
+    .btn-success {
+        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+        border: none;
+    }
+
+    .btn-success:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 5px 15px rgba(16, 185, 129, 0.3);
+    }
+
+    .btn-outline-secondary:hover {
+        background: var(--gray-100);
+        transform: translateY(-2px);
+    }
+
+    /* Notes Card */
+    .notes-card {
+        background: white;
+        border-radius: 16px;
+        padding: 1.5rem;
+        box-shadow: var(--shadow);
+        border: 1px solid var(--gray-200);
+    }
+
+    .notes-card ul {
+        padding-left: 1.5rem;
+    }
+
+    .notes-card li {
+        margin-bottom: 0.25rem;
+    }
+
+    /* Responsive */
+    @@media (max-width: 768px) {
+        .role-grid {
+            grid-template-columns: 1fr;
+        }
+        
+        .info-card .d-flex {
+            flex-direction: column;
+            text-align: center;
+        }
+        
+        .info-icon {
+            margin-right: 0;
+            margin-bottom: 1rem;
+        }
+    }
+</style>

@@ -1,0 +1,189 @@
+@* 
+    Enhanced Notification System
+    Supports: Success, Error, Warning, Info
+    Usage in controllers:
+        TempData["SuccessMessage"] = "Operation completed!";
+        TempData["ErrorMessage"] = "Something went wrong.";
+        TempData["WarningMessage"] = "Please be careful.";
+        TempData["InfoMessage"] = "FYI: Something to know.";
+*@
+
+@if (TempData["SuccessMessage"] != null || 
+     TempData["ErrorMessage"] != null || 
+     TempData["WarningMessage"] != null || 
+     TempData["InfoMessage"] != null ||
+     TempData["Message"] != null)
+{
+    <div class="notification-container" style="position: sticky; top: calc(var(--topbar-height) + 0.5rem); z-index: 1050; margin-bottom: 1rem;">
+        
+        @* Success Messages *@
+        @if (TempData["SuccessMessage"] != null || TempData["Message"] != null)
+        {
+            var message = TempData["SuccessMessage"] ?? TempData["Message"];
+            <div class="alert alert-success alert-dismissible fade show shadow-sm" role="alert">
+                <div class="d-flex align-items-start">
+                    <div class="me-3">
+                        <i class="fas fa-check-circle fa-lg"></i>
+                    </div>
+                    <div class="flex-grow-1">
+                        <strong>Success!</strong>
+                        <div>@message</div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            </div>
+        }
+
+        @* Error Messages *@
+        @if (TempData["ErrorMessage"] != null)
+        {
+            <div class="alert alert-danger alert-dismissible fade show shadow-sm" role="alert">
+                <div class="d-flex align-items-start">
+                    <div class="me-3">
+                        <i class="fas fa-exclamation-circle fa-lg"></i>
+                    </div>
+                    <div class="flex-grow-1">
+                        <strong>Error</strong>
+                        <div>@TempData["ErrorMessage"]</div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            </div>
+        }
+
+        @* Warning Messages *@
+        @if (TempData["WarningMessage"] != null)
+        {
+            <div class="alert alert-warning alert-dismissible fade show shadow-sm" role="alert">
+                <div class="d-flex align-items-start">
+                    <div class="me-3">
+                        <i class="fas fa-exclamation-triangle fa-lg"></i>
+                    </div>
+                    <div class="flex-grow-1">
+                        <strong>Warning</strong>
+                        <div>@TempData["WarningMessage"]</div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            </div>
+        }
+
+        @* Info Messages *@
+        @if (TempData["InfoMessage"] != null)
+        {
+            <div class="alert alert-info alert-dismissible fade show shadow-sm" role="alert">
+                <div class="d-flex align-items-start">
+                    <div class="me-3">
+                        <i class="fas fa-info-circle fa-lg"></i>
+                    </div>
+                    <div class="flex-grow-1">
+                        <strong>Info</strong>
+                        <div>@TempData["InfoMessage"]</div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            </div>
+        }
+    </div>
+
+    <style>
+        .notification-container .alert {
+            border-radius: 0.75rem;
+            border: none;
+            padding: 1rem 1.25rem;
+            animation: slideDown 0.3s ease-out;
+        }
+
+        .notification-container .alert-success {
+            background: linear-gradient(135deg, #d1f4e0 0%, #e8f8f0 100%);
+            color: #0f5132;
+            border-left: 4px solid #198754;
+        }
+
+        .notification-container .alert-danger {
+            background: linear-gradient(135deg, #fde8e8 0%, #fef2f2 100%);
+            color: #842029;
+            border-left: 4px solid #dc3545;
+        }
+
+        .notification-container .alert-warning {
+            background: linear-gradient(135deg, #fff4e5 0%, #fffbf0 100%);
+            color: #664d03;
+            border-left: 4px solid #ffc107;
+        }
+
+        .notification-container .alert-info {
+            background: linear-gradient(135deg, #e7f3ff 0%, #f0f8ff 100%);
+            color: #084298;
+            border-left: 4px solid #0dcaf0;
+        }
+
+        .notification-container .alert i {
+            opacity: 0.9;
+        }
+
+        .notification-container .alert strong {
+            display: block;
+            margin-bottom: 0.25rem;
+            font-size: 0.95rem;
+        }
+
+        .notification-container .alert .btn-close {
+            padding: 0.75rem;
+        }
+
+        @@keyframes slideDown {
+            from {
+                opacity: 0;
+                transform: translateY(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* Auto-dismiss animation */
+        .notification-container .alert.fade-out {
+            animation: fadeOut 0.5s ease-out forwards;
+        }
+
+        @@keyframes fadeOut {
+            from {
+                opacity: 1;
+                transform: translateY(0);
+            }
+            to {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+        }
+    </style>
+
+    <script>
+        // Auto-dismiss notifications after 6 seconds (unless error)
+        document.addEventListener('DOMContentLoaded', function() {
+            const notifications = document.querySelectorAll('.notification-container .alert');
+            
+            notifications.forEach(function(alert) {
+                // Don't auto-dismiss errors - user should explicitly close them
+                if (alert.classList.contains('alert-danger')) {
+                    return;
+                }
+
+                // Auto-dismiss success, warning, and info after 6 seconds
+                setTimeout(function() {
+                    alert.classList.add('fade-out');
+                    setTimeout(function() {
+                        const bsAlert = bootstrap.Alert.getInstance(alert);
+                        if (bsAlert) {
+                            bsAlert.close();
+                        } else {
+                            alert.remove();
+                        }
+                    }, 500); // Wait for fade-out animation
+                }, 6000);
+            });
+        });
+    </script>
+}

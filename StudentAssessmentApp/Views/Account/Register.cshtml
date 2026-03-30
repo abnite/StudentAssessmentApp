@@ -1,0 +1,186 @@
+@model RegisterVm
+@{
+    ViewData["Title"] = "Complete Registration";
+    Layout = "_LoginLayout";
+}
+
+<div class="auth-header">
+    <h2>Create your account</h2>
+    <p>You've been invited to join the assessment portal</p>
+</div>
+
+@if (!ViewData.ModelState.IsValid)
+{
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert">
+        <i class="bi bi-exclamation-triangle-fill me-2"></i>
+        <strong>Please fix the following errors:</strong>
+    </div>
+}
+
+<div class="alert alert-info mb-4">
+    <div class="d-flex">
+        <i class="bi bi-info-circle-fill me-3 fs-4"></i>
+        <div>
+            <strong>Welcome!</strong> You've been invited to complete a student assessment.
+            Please create your account to get started.
+        </div>
+    </div>
+</div>
+
+<form method="post">
+    @Html.AntiForgeryToken()
+    <input type="hidden" asp-for="ReturnUrl" />
+
+    <div class="form-group">
+        <label asp-for="Email" class="form-label">Email address</label>
+        <div class="input-group-custom">
+            <i class="bi bi-envelope"></i>
+            <input asp-for="Email" class="form-control"value="@Model.Email"/>
+        </div>
+        <div class="form-text">
+            <i class="bi bi-info-circle me-1"></i>
+            This is the email where you received the invitation
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-md-6">
+            <div class="form-group">
+                <label asp-for="FirstName" class="form-label">First name</label>
+                <div class="input-group-custom">
+                    <i class="bi bi-person"></i>
+                    <input asp-for="FirstName" class="form-control"placeholder="John" />
+                </div>
+                <span asp-validation-for="FirstName" class="text-danger"></span>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="form-group">
+                <label asp-for="LastName" class="form-label">Last name</label>
+                <div class="input-group-custom">
+                    <i class="bi bi-person"></i>
+                    <input asp-for="LastName" class="form-control"
+                           placeholder="Doe" />
+                </div>
+                <span asp-validation-for="LastName" class="text-danger"></span>
+            </div>
+        </div>
+    </div>
+
+    <div class="form-group">
+        <label asp-for="Password" class="form-label">Password</label>
+        <div class="input-group-custom">
+            <i class="bi bi-lock"></i>
+            <input asp-for="Password" class="form-control"
+                   type="password"
+                   placeholder="Create a strong password" />
+            <button type="button" class="toggle-password bi bi-eye-slash"></button>
+        </div>
+        <span asp-validation-for="Password" class="text-danger"></span>
+        <div class="form-text">
+            <i class="bi bi-info-circle me-1"></i>
+            Minimum 8 characters with at least one number and one letter
+        </div>
+    </div>
+
+    <div class="form-group">
+        <label asp-for="ConfirmPassword" class="form-label">Confirm password</label>
+        <div class="input-group-custom">
+            <i class="bi bi-lock-fill"></i>
+            <input asp-for="ConfirmPassword" class="form-control"
+                   type="password"
+                   placeholder="Re-enter your password" />
+            <button type="button" class="toggle-password bi bi-eye-slash"></button>
+        </div>
+        <span asp-validation-for="ConfirmPassword" class="text-danger"></span>
+    </div>
+
+    <!-- Password strength indicator -->
+    <div class="password-strength mb-4">
+        <div class="progress" style="height: 4px;">
+            <div class="progress-bar" role="progressbar" style="width: 0%;" id="passwordStrength"></div>
+        </div>
+        <small class="text-muted mt-1" id="passwordStrengthText"></small>
+    </div>
+
+    <!-- Terms agreement -->
+    <div class="form-group">
+        <div class="form-check">
+            <input type="checkbox" class="form-check-input" id="agreeTerms" required>
+            <label class="form-check-label" for="agreeTerms">
+                I agree to the <a asp-controller="Home" asp-action="Terms" class="text-decoration-none">Terms of Service</a>
+                and <a asp-controller="Home" asp-action="Privacy" class="text-decoration-none">Privacy Policy</a>
+            </label>
+        </div>
+    </div>
+
+    <div class="d-grid gap-3">
+        <button type="submit" class="btn btn-primary btn-block btn-lg">
+            <i class="bi bi-check-circle me-2"></i>Create Account & Continue
+        </button>
+
+        <a asp-action="Login" asp-route-returnUrl="@Model.ReturnUrl"
+           class="btn btn-outline-secondary">
+            <i class="bi bi-box-arrow-in-right me-2"></i>Already have an account? Sign In
+        </a>
+    </div>
+</form>
+
+<div class="text-center mt-4">
+    <p class="text-muted small">
+        <i class="bi bi-shield-check me-1"></i>
+        Your information is encrypted and secure
+    </p>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+
+    <script>
+        // Password strength meter
+        document.getElementById('Password')?.addEventListener('input', function(e) {
+            const password = e.target.value;
+            const strengthBar = document.getElementById('passwordStrength');
+            const strengthText = document.getElementById('passwordStrengthText');
+
+            let strength = 0;
+            let message = '';
+
+            if (password.length >= 8) strength += 25;
+            if (password.match(/[a-z]+/)) strength += 25;
+            if (password.match(/[A-Z]+/)) strength += 25;
+            if (password.match(/[0-9]+/)) strength += 15;
+            if (password.match(/[$@@#&!]+/)) strength += 10;
+
+            strengthBar.style.width = strength + '%';
+
+            if (strength < 25) {
+                strengthBar.className = 'progress-bar bg-danger';
+                message = 'Too weak';
+            } else if (strength < 50) {
+                strengthBar.className = 'progress-bar bg-warning';
+                message = 'Could be stronger';
+            } else if (strength < 75) {
+                strengthBar.className = 'progress-bar bg-info';
+                message = 'Good password';
+            } else {
+                strengthBar.className = 'progress-bar bg-success';
+                message = 'Strong password';
+            }
+
+            strengthText.textContent = message;
+        });
+
+        // Confirm password match
+        document.getElementById('ConfirmPassword')?.addEventListener('input', function(e) {
+            const password = document.getElementById('Password').value;
+            const confirm = e.target.value;
+
+            if (password !== confirm) {
+                e.target.setCustomValidity('Passwords must match');
+            } else {
+                e.target.setCustomValidity('');
+            }
+        });
+    </script>
+}

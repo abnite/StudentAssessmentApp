@@ -1,0 +1,106 @@
+ @{
+   var getUser = await _Context.Users.CountAsync();
+ }
+ <!-- Sidebar Menu -->
+      <nav class="mt-2">
+        <ul class="nav nav-pills nav-sidebar flex-column" data-widget="treeview" role="menu" data-accordion="false">
+          <!-- Add icons to the links using the .nav-icon class
+          with font-awesome or any other icon font library -->
+          @if (User.IsInRole("Admin")||User.IsInRole("Advisor"))
+          {
+            <li class="nav-item">
+              <a asp-action="Index" asp-controller="Dashboard" class="nav-link">
+                <i class="nav-icon fas fa-tachometer-alt"></i>
+                <p>
+                  Dashboard
+                  <i class="right fas fa-angle-left"></i>
+                </p>
+              </a>
+            </li>
+          }
+
+          @if (User.IsInRole("Admin")||User.IsInRole("Student"))
+          {
+            <li class="nav-item">
+              <a asp-action="Index" asp-controller="StudentDashboard" class="nav-link">
+                <i class="nav-icon fas fa-tachometer-alt"></i>
+                <p>
+                  Student Dashboard
+                  <i class="right fas fa-angle-left"></i>
+                </p>
+              </a>
+            </li>
+          }
+
+          @if (User.IsInRole("Admin")||User.IsInRole("Advisor"))
+          {
+            <li class="nav-item">
+              <a asp-action="Step1" asp-controller="AdvisorWizard" class="nav-link">
+                <i class="nav-icon fas fas fa-school"></i>
+                <p>
+                  Start Assessment
+                </p>
+              </a>
+            </li>
+            <li class="nav-item">
+              <a asp-action="All Reviews" asp-controller="Reviews" class="nav-link">
+                <i class="nav-icon fas fa-eye"></i>
+                <p>
+                  View All Reviews
+                  <i class="right fas fa-angle-left"></i>
+                </p>
+              </a>
+            </li>
+
+            <li class="nav-item">
+              <a asp-action="AllPendingReviews" asp-controller="Reviews" class="nav-link">
+                <i class="nav-icon fas fa-eye"></i>
+                <p>
+                  View All Pending Reviews
+                  <i class="right fas fa-angle-left"></i>
+                </p>
+              </a>
+            </li>
+          }
+
+
+
+
+          @if (User.IsInRole("Admin"))
+          {
+            <li class="nav-item">
+              <a href="#" class="nav-link">
+                <i class="nav-icon fas fa-cogs"></i>
+                <p>
+                  Setting
+                  <i class="fas fa-angle-left right"></i>
+                </p>
+              </a>
+              <ul class="nav nav-treeview" style="margin-left: 10px; font-size: 14px">
+                <li class="nav-item">
+                  <a asp-action="Index" asp-controller="Account" class="nav-link">
+                    <i class="far fa-users-cog nav-icon"></i>
+                    <p>All Registered Users</p>
+                  </a>
+                </li>
+              </ul>
+            </li>
+          }
+          <li class="nav-item">
+            <a asp-action="ChangePassword" asp-controller="Account" class="nav-link">
+              <i class="fa fa-key nav-icon"></i>
+              <p>Change Password</p>
+            </a>
+          </li>
+          
+          <li class="nav-item">
+            <a asp-action="Logout" asp-controller="Account" class="nav-link">
+              <i class="far fa-circle nav-icon"></i>
+              <p>Logout</p>
+            </a>
+          </li>
+          
+           
+        </ul>
+      </nav>
+      <!-- /.sidebar-menu -->
