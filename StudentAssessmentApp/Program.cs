@@ -10,7 +10,19 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Logging.ClearProviders();
 builder.Logging.AddConsole();
 builder.Logging.AddDebug();
-//builder.Logging.AddEventLog(); 
+
+// ── Data Protection ────────────────────────────────────────────────────────
+// Keys MUST be persisted outside of process memory so that auth cookies remain
+// valid across app restarts, redeployments, and IIS app-pool recycles.
+// Without this, every restart silently logs out all users in production.
+var dpKeysPath = builder.Configuration["DataProtection:KeysPath"]
+    ?? Path.Combine(builder.Environment.ContentRootPath, "App_Data", "DataProtection-Keys");
+Directory.CreateDirectory(dpKeysPath); // ensure the folder exists at startup
+
+builder.Services.AddDataProtection()
+    .PersistKeysToFileSystem(new DirectoryInfo(dpKeysPath))
+    .SetApplicationName("StudentAssessmentApp")       // stable name prevents cookie invalidation if the IIS site name changes
+    .SetDefaultKeyLifetime(TimeSpan.FromDays(90));    // rotate keys every 90 days
 
 // Add services to the container.
 
