@@ -1,15 +1,36 @@
 @using Microsoft.EntityFrameworkCore
 @inject StudentAssesmentDbContext _Context
+@inject UserManager<ApplicationUser> _UserManager
 @{
     // You can add real counts from your database
     // var pendingCount = await _Context.Reviews.CountAsync(r => r.Status == "Pending");
     // var userCount = await _Context.Users.CountAsync();
-    
+
     // Live pending count across all active workflow stages
-    var pendingStatuses = new[] { 1, 2, 3, 4, 5 }; // Submitted, InterimInProgress, InterimCompleted, InterimSentToStudent, FinalInProgress
+    /*var pendingStatuses = new[] { 1, 2, 3, 4, 5 }; // Submitted, InterimInProgress, InterimCompleted, InterimSentToStudent, FinalInProgress
     var pendingCount = (User.IsInRole("Advisor") || User.IsInRole("Admin"))
         ? await _Context.StudentAssessments.CountAsync(sa => pendingStatuses.Contains((int)sa.Status) && (sa.IsDeleted != true))
-        : 0;
+        : 0;*/
+
+    var pendingStatuses = new[] { 1, 2, 3, 4, 5 };
+    var pendingCount = 0;
+
+    if (User.IsInRole("Admin"))
+    {
+        // Admin sees ALL pending assessments
+        pendingCount = await _Context.StudentAssessments
+            .CountAsync(sa => pendingStatuses.Contains((int)sa.Status) && sa.IsDeleted != true);
+    }
+    else if (User.IsInRole("Advisor"))
+    {
+        // Advisor sees ONLY their assigned assessments
+        var currentUser = await _UserManager.GetUserAsync(User);
+        var currentUserId = currentUser?.Id;
+        pendingCount = await _Context.StudentAssessments
+    .CountAsync(sa => pendingStatuses.Contains((int)sa.Status)
+                   && sa.IsDeleted != true
+                   && sa.AssessmentGroup.AdvisorId == currentUserId); // 👈 filter by advisor
+    }
     var totalUsers = 0;
 }
 
@@ -17,8 +38,8 @@
     <!-- Main Menu Section -->
     <div class="menu-section">
         <div class="menu-section-title">Main</div>
-        
-        
+
+
 
         <!-- Start Assessment (visible to Admin & Advisor) -->
         @if (User.IsInRole("Admin") || User.IsInRole("Advisor"))
@@ -41,13 +62,13 @@
     {
         <div class="menu-section">
             <div class="menu-section-title">Reviews</div>
-            
+
             <a asp-controller="Reviews" asp-action="AllReviews" class="menu-item">
                 <span class="menu-icon"><i class="fas fa-clipboard-list"></i></span>
                 <span class="menu-text">All Reviews</span>
                 <!--<span class="menu-badge">@totalUsers</span>-->
             </a>
-            
+
             <a asp-controller="Reviews" asp-action="AllPending" class="menu-item">
                 <span class="menu-icon"><i class="fas fa-hourglass-half"></i></span>
                 <span class="menu-text">Pending Reviews</span>
@@ -56,7 +77,7 @@
                     <span class="menu-badge bg-warning">@pendingCount</span>
                 }
             </a>
-            
+
             <a asp-controller="Reviews" asp-action="AllPending" class="menu-item"
                title="Open a student to start their interim review">
                 <span class="menu-icon"><i class="fas fa-calendar-check"></i></span>
@@ -71,17 +92,17 @@
     {
         <div class="menu-section">
             <div class="menu-section-title">Student</div>
-            
+
             <a asp-controller="StudentDashboard" asp-action="Index" class="menu-item">
                 <span class="menu-icon"><i class="fas fa-user-graduate"></i></span>
                 <span class="menu-text">Student Dashboard</span>
             </a>
-            
+
             <a asp-controller="StudentDashboard" asp-action="MyAssessments" class="menu-item">
                 <span class="menu-icon"><i class="fas fa-tasks"></i></span>
                 <span class="menu-text">My Assessments</span>
             </a>
-            
+
             <!--<a asp-controller="Assessments" asp-action="MyAssessments" class="menu-item">
                 <span class="menu-icon"><i class="fas fa-tasks"></i></span>
                 <span class="menu-text">My Assessments</span>
@@ -94,44 +115,44 @@
     {
         <div class="menu-section">
             <div class="menu-section-title">Administration</div>
-            
+
             <a asp-controller="Account" asp-action="RegisteredUsers" class="menu-item">
                 <span class="menu-icon"><i class="fas fa-users-cog"></i></span>
                 <span class="menu-text">User Management</span>
-              <!--  <span class="menu-badge">@totalUsers</span>-->
+                <!--  <span class="menu-badge">@totalUsers</span>-->
             </a>
-            
+
             <a asp-controller="Account" asp-action="Create" class="menu-item">
                 <span class="menu-icon"><i class="fas fa-user-plus"></i></span>
                 <span class="menu-text">Add New User</span>
             </a>
-            
-           <!-- <a asp-controller="Admin" asp-action="Settings" class="menu-item">
-                <span class="menu-icon"><i class="fas fa-cog"></i></span>
-                <span class="menu-text">System Settings</span>
-            </a>
-            
-            <a asp-controller="Admin" asp-action="AuditLog" class="menu-item">
-                <span class="menu-icon"><i class="fas fa-history"></i></span>
-                <span class="menu-text">Audit Log</span>
-            </a>-->
+
+            <!-- <a asp-controller="Admin" asp-action="Settings" class="menu-item">
+                 <span class="menu-icon"><i class="fas fa-cog"></i></span>
+                 <span class="menu-text">System Settings</span>
+             </a>
+
+             <a asp-controller="Admin" asp-action="AuditLog" class="menu-item">
+                 <span class="menu-icon"><i class="fas fa-history"></i></span>
+                 <span class="menu-text">Audit Log</span>
+             </a>-->
         </div>
     }
 
     <!-- Account Section (Always visible) -->
     <div class="menu-section">
         <div class="menu-section-title">Account</div>
-        
+
         <a asp-controller="Account" asp-action="Profile" class="menu-item">
             <span class="menu-icon"><i class="fas fa-user-circle"></i></span>
             <span class="menu-text">My Profile</span>
         </a>
-        
+
         <a asp-controller="Account" asp-action="ChangePassword" class="menu-item">
             <span class="menu-icon"><i class="fas fa-key"></i></span>
             <span class="menu-text">Change Password</span>
         </a>
-        
+
         <!--<a asp-controller="Account" asp-action="Notifications" class="menu-item">
             <span class="menu-icon"><i class="fas fa-bell"></i></span>
             <span class="menu-text">Notifications</span>
@@ -140,24 +161,24 @@
                 <span class="menu-badge bg-danger">@pendingCount</span>
             }
         </a>-->
-        
+
         <hr class="my-2" style="border-color: var(--gray-700);">
-        
+
         <a asp-controller="Account" asp-action="Logout" class="menu-item text-danger">
             <span class="menu-icon"><i class="fas fa-sign-out-alt"></i></span>
             <span class="menu-text">Sign Out</span>
         </a>
     </div>
 
-    <!-- Help & Support (Optional) 
+    <!-- Help & Support (Optional)
     <div class="menu-section mt-auto">
         <div class="menu-section-title">Support</div>
-        
+
         <a href="#" class="menu-item" data-bs-toggle="modal" data-bs-target="#helpModal">
             <span class="menu-icon"><i class="fas fa-question-circle"></i></span>
             <span class="menu-text">Help Center</span>
         </a>
-        
+
         <a href="#" class="menu-item" data-bs-toggle="modal" data-bs-target="#supportModal">
             <span class="menu-icon"><i class="fas fa-headset"></i></span>
             <span class="menu-text">Contact Support</span>
@@ -278,33 +299,33 @@
         position: relative;
     }
 
-    .menu-item:hover {
-       /* background: rgba(255, 255, 255, 0.05);
+        .menu-item:hover {
+            /* background: rgba(255, 255, 255, 0.05);
         color: white;*/
 
-        background: #e2e8f0 !important;
-        color: var(--gray-900) !important;
-    }
+            background: #e2e8f0 !important;
+            color: var(--gray-900) !important;
+        }
 
-    .menu-item.active {
-        /*background: rgba(37, 99, 235, 0.15);
+        .menu-item.active {
+            /*background: rgba(37, 99, 235, 0.15);
         color: white;*/
 
-        background: var(--primary-soft) !important;
-        color: var(--primary) !important;
-    }
+            background: var(--primary-soft) !important;
+            color: var(--primary) !important;
+        }
 
-    .menu-item.active::before {
-        content: '';
-        position: absolute;
-        left: -0.5rem;
-        top: 50%;
-        transform: translateY(-50%);
-        width: 4px;
-        height: 20px;
-        background: var(--primary);
-        border-radius: 0 4px 4px 0;
-    }
+            .menu-item.active::before {
+                content: '';
+                position: absolute;
+                left: -0.5rem;
+                top: 50%;
+                transform: translateY(-50%);
+                width: 4px;
+                height: 20px;
+                background: var(--primary);
+                border-radius: 0 4px 4px 0;
+            }
 
     .menu-icon {
         width: 24px;
@@ -331,27 +352,27 @@
         color: white;
     }
 
-    .menu-badge.bg-primary {
-        background: var(--primary) !important;
-    }
+        .menu-badge.bg-primary {
+            background: var(--primary) !important;
+        }
 
-    .menu-badge.bg-warning {
-        background: var(--warning) !important;
-        color: var(--gray-900);
-    }
+        .menu-badge.bg-warning {
+            background: var(--warning) !important;
+            color: var(--gray-900);
+        }
 
-    .menu-badge.bg-danger {
-        background: var(--danger) !important;
-    }
+        .menu-badge.bg-danger {
+            background: var(--danger) !important;
+        }
 
     .menu-item.text-danger {
         color: #f87171 !important;
     }
 
-    .menu-item.text-danger:hover {
-        background: rgba(239, 68, 68, 0.1);
-        color: #ef4444 !important;
-    }
+        .menu-item.text-danger:hover {
+            background: rgba(239, 68, 68, 0.1);
+            color: #ef4444 !important;
+        }
 
     /* Collapsed state */
     .sidebar.collapsed .menu-section-title {
@@ -381,53 +402,51 @@
         transition: all 0.2s ease;
     }
 
-    .list-group-item:hover {
-        background: var(--primary-soft);
-        transform: translateX(5px);
-    }
+        .list-group-item:hover {
+            background: var(--primary-soft);
+            transform: translateX(5px);
+        }
 
-    .list-group-item i {
-        width: 20px;
-    }
+        .list-group-item i {
+            width: 20px;
+        }
 </style>
 
-<script>
-    function submitSupport() {
+<script>function submitSupport() {
         // Get form data
         const subject = document.querySelector('#supportForm input').value;
         const message = document.querySelector('#supportForm textarea').value;
         const priority = document.querySelector('#supportForm select').value;
-        
+
         if (!subject || !message) {
             alert('Please fill in all fields');
             return;
         }
-        
+
         // Here you would send to your backend
         console.log('Support request:', { subject, message, priority });
-        
+
         // Show success message
         alert('Support request sent! We\'ll respond within 24 hours.');
-        
+
         // Close modal
         const modal = bootstrap.Modal.getInstance(document.getElementById('supportModal'));
         modal.hide();
-        
+
         // Clear form
         document.querySelector('#supportForm input').value = '';
         document.querySelector('#supportForm textarea').value = '';
     }
 
     // Highlight active menu item based on current URL
-    document.addEventListener('DOMContentLoaded', function() {
+    document.addEventListener('DOMContentLoaded', function () {
         const currentPath = window.location.pathname.toLowerCase();
         const menuItems = document.querySelectorAll('.menu-item');
-        
+
         menuItems.forEach(item => {
             const href = item.getAttribute('href')?.toLowerCase();
             if (href && href !== '#' && currentPath.startsWith(href)) {
                 item.classList.add('active');
             }
         });
-    });
-</script>
+    });</script>
