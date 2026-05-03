@@ -13,6 +13,7 @@ obj/
 
 # Logs
 *.log
+*.zip
 
 # Mac files
 .DS_Store

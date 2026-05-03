@@ -22,12 +22,48 @@ public class ReviewsController : Controller
         UserManager<ApplicationUser> users, StudentAssesmentDbContext db)
     { _assessSvc = assessSvc; _feedback = feedback; _users = users; _db = db; }
 
+    private bool CanOpenFinalReview(StudentAssessment sa)
+        => sa.FinalSelfSubmittedAtUtc.HasValue
+        || sa.Status == AssessmentStatus.FinalInProgress
+        || sa.Status == AssessmentStatus.Completed
+        || sa.Status == AssessmentStatus.FinalSentToStudent;
+
+    private static bool CanOpenInterimReview(StudentAssessment sa)
+        => sa.Status == AssessmentStatus.Submitted
+        || sa.Status == AssessmentStatus.InterimInProgress
+        || sa.Status == AssessmentStatus.InterimCompleted
+        || sa.Status == AssessmentStatus.InterimSentToStudent;
+
+    private async Task<bool> UserCanAccessAssessmentAsync(StudentAssessment sa)
+    {
+        if (User.IsInRole("Admin"))
+            return true;
+
+        var userId = _users.GetUserId(User);
+        if (User.IsInRole("Advisor"))
+            return sa.AssessmentGroup.AdvisorId == userId;
+
+        if (User.IsInRole("Student"))
+            return sa.StudentId == userId;
+
+        return false;
+    }
+
     // ── Final Review (Step 3) ─────────────────────────────────────────────────
 
     [HttpGet]
     public async Task<IActionResult> Review(string id)
     {
         var sa = await _assessSvc.GetAsync(id) ?? throw new KeyNotFoundException();
+        if (!await UserCanAccessAssessmentAsync(sa) || !User.IsInRole("Advisor") && !User.IsInRole("Admin"))
+            return Forbid();
+
+        if (!CanOpenFinalReview(sa))
+        {
+            TempData["ErrorMessage"] = "The student must submit the final self-assessment before the final advisor review can begin.";
+            return RedirectToAction(nameof(AllPending));
+        }
+
         var vm = ReviewVm.From(sa);
         return View(vm);
     }
@@ -35,23 +71,34 @@ public class ReviewsController : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Save(ReviewVm vm)
     {
-        var advisorId = _users.GetUserId(User)!;
+        try
+        {
+            var advisorId = _users.GetUserId(User)!;
 
-        var advisorScores = vm.AdvisorScores?
-            .Where(s => s.Score.HasValue)
-            .ToDictionary(s => s.SkillId, s => s.Score!.Value);
+            var advisorScores = vm.AdvisorScores?
+                .Where(s => s.Score.HasValue)
+                .ToDictionary(s => s.SkillId, s => s.Score!.Value);
 
-        // BUG FIX #4: PerSkillNotes now keyed by SkillId consistently
-        await _feedback.SaveFeedbackAsync(
-            vm.StudentAssessmentId, advisorId,
-            vm.OverallComments, vm.PerSkillNotes, advisorScores);
+            // BUG FIX #4: PerSkillNotes now keyed by SkillId consistently
+            await _feedback.SaveFeedbackAsync(
+                vm.StudentAssessmentId, advisorId,
+                vm.OverallComments, vm.PerSkillNotes, advisorScores);
 
-        // BUG FIX #8: return JSON for AJAX callers so the page can stay put
-        if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
-            return Json(new { success = true });
+            // BUG FIX #8: return JSON for AJAX callers so the page can stay put
+            if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
+                return Json(new { success = true });
 
-        TempData["Saved"] = true;
-        return RedirectToAction(nameof(Review), new { id = vm.StudentAssessmentId });
+            TempData["Saved"] = true;
+            return RedirectToAction(nameof(Review), new { id = vm.StudentAssessmentId });
+        }
+        catch (Exception ex)
+        {
+            if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
+                return Json(new { success = false, message = ex.Message });
+
+            TempData["ErrorMessage"] = ex.Message;
+            return RedirectToAction(nameof(Review), new { id = vm.StudentAssessmentId });
+        }
     }
 
     [HttpPost, ValidateAntiForgeryToken]
@@ -59,7 +106,8 @@ public class ReviewsController : Controller
     {
         try
         {
-            await _feedback.CompleteReviewAsync(id);
+            var advisorId = _users.GetUserId(User)!;
+            await _feedback.CompleteReviewAsync(id, advisorId);
             // Stay on the review page so advisor can see the Send Final button
             TempData["Completed"] = true;
             return RedirectToAction(nameof(Review), new { id });
@@ -100,6 +148,15 @@ public class ReviewsController : Controller
     public async Task<IActionResult> InterimReview(string id)
     {
         var sa = await _assessSvc.GetAsync(id) ?? throw new KeyNotFoundException();
+        if (!await UserCanAccessAssessmentAsync(sa) || !User.IsInRole("Advisor") && !User.IsInRole("Admin"))
+            return Forbid();
+
+        if (!CanOpenInterimReview(sa))
+        {
+            TempData["ErrorMessage"] = "Interim review is no longer available for this assessment.";
+            return RedirectToAction(nameof(AllPending));
+        }
+
         var vm = ReviewVm.From(sa);
         vm.IsInterim = true;
         return View("InterimReview", vm);
@@ -108,19 +165,27 @@ public class ReviewsController : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> SaveInterim(ReviewVm vm)
     {
-        var advisorId = _users.GetUserId(User)!;
+        try
+        {
+            var advisorId = _users.GetUserId(User)!;
 
-        var interimScores = vm.InterimAdvisorScores?
-            .Where(s => s.Score.HasValue)
-            .ToDictionary(s => s.SkillId, s => s.Score!.Value);
+            var interimScores = vm.InterimAdvisorScores?
+                .Where(s => s.Score.HasValue)
+                .ToDictionary(s => s.SkillId, s => s.Score!.Value);
 
-        // BUG FIX #2: pass InterimPerSkillNotes, not the shared PerSkillNotes
-        await _feedback.SaveInterimFeedbackAsync(
-            vm.StudentAssessmentId, advisorId,
-            vm.InterimOverallComments, vm.InterimPerSkillNotes, interimScores);
+            // BUG FIX #2: pass InterimPerSkillNotes, not the shared PerSkillNotes
+            await _feedback.SaveInterimFeedbackAsync(
+                vm.StudentAssessmentId, advisorId,
+                vm.InterimOverallComments, vm.InterimPerSkillNotes, interimScores);
 
-        TempData["Saved"] = true;
-        return RedirectToAction(nameof(InterimReview), new { id = vm.StudentAssessmentId });
+            TempData["Saved"] = true;
+            return RedirectToAction(nameof(InterimReview), new { id = vm.StudentAssessmentId });
+        }
+        catch (Exception ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+            return RedirectToAction(nameof(InterimReview), new { id = vm.StudentAssessmentId });
+        }
     }
 
     [HttpPost, ValidateAntiForgeryToken]
@@ -156,8 +221,7 @@ public class ReviewsController : Controller
 
         if (sa == null) return NotFound();
 
-        var userId = _users.GetUserId(User);
-        if (!User.IsInRole("Admin") && sa.StudentId != userId)
+        if (!await UserCanAccessAssessmentAsync(sa))
             return Forbid();
 
         var vm = ReviewVm.From(sa);
@@ -171,7 +235,7 @@ public class ReviewsController : Controller
     {
         if (string.IsNullOrWhiteSpace(groupId)) return BadRequest();
 
-        var user    = await _users.GetUserAsync(User);
+        var user = await _users.GetUserAsync(User);
         var isAdmin = await _users.IsInRoleAsync(user!, "Admin");
 
         var groupQuery = _db.AssessmentGroups.AsNoTracking()
@@ -185,27 +249,28 @@ public class ReviewsController : Controller
             .Include(sa => sa.Student)
             .Include(sa => sa.Feedbacks)
             .Where(sa => sa.AssessmentGroupId == groupId && (sa.IsDeleted != true))
-            .OrderByDescending(sa => sa.SubmittedAtUtc ?? sa.DateAdded ?? DateTime.MinValue);
+            .OrderByDescending(sa => sa.FinalSelfSubmittedAtUtc ?? sa.SubmittedAtUtc ?? sa.DateAdded ?? DateTime.MinValue);
 
         var pageList = await PaginatedList<StudentAssessment>.CreateAsync(baseQ, page, 20);
 
         var vm = new GroupReviewsListVm
         {
-            GroupId         = group.Id,
-            GroupName       = group.Name,
+            GroupId = group.Id,
+            GroupName = group.Name,
             IsCompletedPage = false,
-            PageIndex       = pageList.PageIndex,
-            PageSize        = pageList.PageSize,
-            TotalItems      = pageList.TotalItems,
-            TotalPages      = pageList.TotalPages,
+            PageIndex = pageList.PageIndex,
+            PageSize = pageList.PageSize,
+            TotalItems = pageList.TotalItems,
+            TotalPages = pageList.TotalPages,
             Rows = pageList.Select(sa => new GroupReviewsListVm.Row
             {
-                AssessmentId      = sa.Id,
-                StudentName       = $"{sa.Student?.FirstName} {sa.Student?.LastName}".Trim(),
-                StudentEmail      = sa.Student?.Email,
-                Status            = sa.Status.ToString(),
-                SubmittedAtUtc    = sa.SubmittedAtUtc,
-                HasFeedback       = sa.Feedbacks.Any(f => f.Stage == FeedbackStage.Final   && f.IsDeleted != true),
+                AssessmentId = sa.Id,
+                StudentName = $"{sa.Student?.FirstName} {sa.Student?.LastName}".Trim(),
+                StudentEmail = sa.Student?.Email,
+                Status = sa.Status.ToString(),
+                SubmittedAtUtc = sa.SubmittedAtUtc,
+                CompletedAtUtc = sa.ReviewedAtUtc ?? sa.FinalSentAtUtc,
+                HasFeedback = sa.Feedbacks.Any(f => f.Stage == FeedbackStage.Final && f.IsDeleted != true),
                 HasInterimResults = sa.Feedbacks.Any(f => f.Stage == FeedbackStage.Interim && f.IsDeleted != true)
             }).ToList()
         };
@@ -218,7 +283,7 @@ public class ReviewsController : Controller
     {
         if (string.IsNullOrWhiteSpace(groupId)) return BadRequest();
 
-        var user    = await _users.GetUserAsync(User);
+        var user = await _users.GetUserAsync(User);
         var isAdmin = await _users.IsInRoleAsync(user!, "Admin");
 
         var groupQuery = _db.AssessmentGroups.AsNoTracking()
@@ -237,27 +302,28 @@ public class ReviewsController : Controller
             .Where(sa => sa.AssessmentGroupId == groupId
                       && (sa.IsDeleted != true)
                       && completedStatuses.Contains(sa.Status))
-            .OrderByDescending(sa => sa.SubmittedAtUtc ?? sa.DateAdded ?? DateTime.MinValue);
+            .OrderByDescending(sa => sa.FinalSelfSubmittedAtUtc ?? sa.SubmittedAtUtc ?? sa.DateAdded ?? DateTime.MinValue);
 
         var pageList = await PaginatedList<StudentAssessment>.CreateAsync(baseQ, page, 20);
 
         var vm = new GroupReviewsListVm
         {
-            GroupId         = group.Id,
-            GroupName       = group.Name,
+            GroupId = group.Id,
+            GroupName = group.Name,
             IsCompletedPage = true,
-            PageIndex       = pageList.PageIndex,
-            PageSize        = pageList.PageSize,
-            TotalItems      = pageList.TotalItems,
-            TotalPages      = pageList.TotalPages,
+            PageIndex = pageList.PageIndex,
+            PageSize = pageList.PageSize,
+            TotalItems = pageList.TotalItems,
+            TotalPages = pageList.TotalPages,
             Rows = pageList.Select(sa => new GroupReviewsListVm.Row
             {
-                AssessmentId      = sa.Id,
-                StudentName       = $"{sa.Student?.FirstName} {sa.Student?.LastName}".Trim(),
-                StudentEmail      = sa.Student?.Email,
-                Status            = sa.Status.ToString(),
-                SubmittedAtUtc    = sa.SubmittedAtUtc,
-                HasFeedback       = sa.Feedbacks.Any(f => f.Stage == FeedbackStage.Final   && f.IsDeleted != true),
+                AssessmentId = sa.Id,
+                StudentName = $"{sa.Student?.FirstName} {sa.Student?.LastName}".Trim(),
+                StudentEmail = sa.Student?.Email,
+                Status = sa.Status.ToString(),
+                SubmittedAtUtc = sa.SubmittedAtUtc,
+                CompletedAtUtc = sa.ReviewedAtUtc ?? sa.FinalSentAtUtc,
+                HasFeedback = sa.Feedbacks.Any(f => f.Stage == FeedbackStage.Final && f.IsDeleted != true),
                 HasInterimResults = sa.Feedbacks.Any(f => f.Stage == FeedbackStage.Interim && f.IsDeleted != true)
             }).ToList()
         };
@@ -268,12 +334,22 @@ public class ReviewsController : Controller
     [HttpGet]
     public async Task<IActionResult> AllReviews(int page = 1, int pageSize = 20)
     {
-        var q = BaseQueryForAdvisorScope()
-            .Where(sa => sa.Status != AssessmentStatus.Draft)
-            .OrderByDescending(sa => sa.SubmittedAtUtc ?? sa.DateAdded);
+        var baseQ = BaseQueryForAdvisorScope()
+            .Where(sa => sa.Status != AssessmentStatus.Draft);
 
-        var paged = await PaginatedList<StudentAssessment>.CreateAsync(q.AsNoTracking(), page, pageSize);
-        return View("List", BuildListVm("All Reviews", false, paged));
+        var pendingStatuses = new[] { AssessmentStatus.Submitted, AssessmentStatus.InterimInProgress,
+            AssessmentStatus.InterimCompleted, AssessmentStatus.InterimSentToStudent,
+            AssessmentStatus.FinalSelfAssessmentSubmitted, AssessmentStatus.FinalInProgress };
+        var completedStatuses = new[] { AssessmentStatus.Completed, AssessmentStatus.FinalSentToStudent };
+
+        var totalAll = await baseQ.CountAsync();
+        var totalPending = await baseQ.CountAsync(sa => pendingStatuses.Contains(sa.Status));
+        var totalCompleted = await baseQ.CountAsync(sa => completedStatuses.Contains(sa.Status));
+
+        var paged = await PaginatedList<StudentAssessment>.CreateAsync(
+            baseQ.OrderByDescending(sa => sa.FinalSelfSubmittedAtUtc ?? sa.SubmittedAtUtc ?? sa.DateAdded).AsNoTracking(), page, pageSize);
+
+        return View("List", BuildListVm("All Reviews", false, paged, totalAll, totalPending, totalCompleted));
     }
 
     [HttpGet]
@@ -285,15 +361,23 @@ public class ReviewsController : Controller
             AssessmentStatus.InterimInProgress,
             AssessmentStatus.InterimCompleted,
             AssessmentStatus.InterimSentToStudent,
+            AssessmentStatus.FinalSelfAssessmentSubmitted,
             AssessmentStatus.FinalInProgress
         };
+        var completedStatuses = new[] { AssessmentStatus.Completed, AssessmentStatus.FinalSentToStudent };
 
-        var q = BaseQueryForAdvisorScope()
+        var baseQ = BaseQueryForAdvisorScope();
+
+        var totalAll = await baseQ.Where(sa => sa.Status != AssessmentStatus.Draft).CountAsync();
+        var totalPending = await baseQ.CountAsync(sa => pendingStatuses.Contains(sa.Status));
+        var totalCompleted = await baseQ.CountAsync(sa => completedStatuses.Contains(sa.Status));
+
+        var q = baseQ
             .Where(sa => pendingStatuses.Contains(sa.Status))
-            .OrderBy(sa => sa.SubmittedAtUtc);
+            .OrderByDescending(sa => sa.FinalSelfSubmittedAtUtc ?? sa.SubmittedAtUtc);
 
         var paged = await PaginatedList<StudentAssessment>.CreateAsync(q.AsNoTracking(), page, pageSize);
-        return View("List", BuildListVm("Pending Reviews", true, paged));
+        return View("List", BuildListVm("Pending Reviews", true, paged, totalAll, totalPending, totalCompleted));
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
@@ -315,11 +399,15 @@ public class ReviewsController : Controller
     }
 
     private static ReviewListVm BuildListVm(string title, bool pendingOnly,
-        PaginatedList<StudentAssessment> paged)
+        PaginatedList<StudentAssessment> paged,
+        int totalAll = 0, int totalPending = 0, int totalCompleted = 0)
         => new ReviewListVm
         {
-            Title           = title,
+            Title = title,
             ShowPendingOnly = pendingOnly,
+            TotalAll = totalAll,
+            TotalPending = totalPending,
+            TotalCompleted = totalCompleted,
             Items = new PaginatedList<ReviewListVm.Item>(
                 paged.Select(ToItem).ToList(),
                 paged.TotalItems, paged.PageIndex, paged.PageSize)
@@ -328,14 +416,14 @@ public class ReviewsController : Controller
     private static ReviewListVm.Item ToItem(StudentAssessment sa)
         => new ReviewListVm.Item
         {
-            Id             = sa.Id,
-            GroupId        = sa.AssessmentGroupId,
-            GroupName      = sa.AssessmentGroup?.Name ?? "Assessment",
-            StudentName    = $"{sa.Student?.FirstName} {sa.Student?.LastName}".Trim(),
-            StudentEmail   = sa.Student?.Email,
-            Status         = sa.Status.ToString(),
+            Id = sa.Id,
+            GroupId = sa.AssessmentGroupId,
+            GroupName = sa.AssessmentGroup?.Name ?? "Assessment",
+            StudentName = $"{sa.Student?.FirstName} {sa.Student?.LastName}".Trim(),
+            StudentEmail = sa.Student?.Email,
+            Status = sa.Status.ToString(),
             SubmittedAtUtc = sa.SubmittedAtUtc,
-            ReviewedAtUtc  = sa.ReviewedAtUtc,
-            HasFeedback    = sa.Feedbacks.Any(f => f.Stage == FeedbackStage.Final && f.IsDeleted != true)
+            ReviewedAtUtc = sa.ReviewedAtUtc,
+            HasFeedback = sa.Feedbacks.Any(f => f.Stage == FeedbackStage.Final && f.IsDeleted != true)
         };
 }

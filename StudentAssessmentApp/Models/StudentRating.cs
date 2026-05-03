@@ -23,6 +23,19 @@ public class StudentRating : EntityHelper
     public string? StudentNote { get; set; }
 
     /// <summary>
+    /// Student's final self-assessment score submitted at the end of the assessment period.
+    /// Used to compare against the initial score and the original target before advisor review.
+    /// </summary>
+    [Range(1, 5)]
+    public int? FinalSelfScore { get; set; }
+
+    /// <summary>
+    /// Student reflection/progress note captured with the final self-assessment.
+    /// </summary>
+    [MaxLength(1000)]
+    public string? FinalReflectionNote { get; set; }
+
+    /// <summary>
     /// Score set by the advisor during review (1–5). Null until the advisor saves their assessment.
     /// Compare against <see cref="Target"/> to determine if the student met their goal.
     /// </summary>

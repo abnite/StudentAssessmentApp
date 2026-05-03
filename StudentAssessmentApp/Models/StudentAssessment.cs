@@ -16,7 +16,18 @@ public class StudentAssessment : EntityHelper
 
     public AssessmentStatus Status { get; set; } = AssessmentStatus.Draft;
 
+    /// <summary>
+    /// Timestamp for the student's INITIAL self-assessment submission.
+    /// The initial self-assessment captures the starting score, target score, and optional notes.
+    /// </summary>
     public DateTime? SubmittedAtUtc { get; set; }
+
+    /// <summary>
+    /// Timestamp for the student's FINAL self-assessment submission at the end of the assessment period.
+    /// Final advisor review cannot begin until this is set.
+    /// </summary>
+    public DateTime? FinalSelfSubmittedAtUtc { get; set; }
+
     public DateTime? ProposedMeetingUtc { get; set; }
 
     // ── Interim tracking (Steps 2.1 – 2.3) ───────────────────────────────────
@@ -51,17 +62,18 @@ public enum AssessmentStatus
 {
     // ── Initial ───────────────────────────────────────────────────────────────
     Draft                = 0,  // Student filling assessment (Step 1)
-    Submitted            = 1,  // Student submitted (Step 2) — waiting for advisor
+    Submitted            = 1,  // Student submitted INITIAL self-assessment — assessment period now in progress
 
     // ── Interim (optional) ────────────────────────────────────────────────────
     InterimInProgress    = 2,  // Advisor started saving interim scores (Step 2.1 started)
     InterimCompleted     = 3,  // Advisor finished interim review (Step 2.1 done)
     InterimSentToStudent = 4,  // Advisor sent interim results to student (Step 2.2)
 
-    // ── Final ─────────────────────────────────────────────────────────────────
-    FinalInProgress      = 5,  // Advisor saving final scores (Step 3)
-    Completed            = 6,  // Advisor pressed Complete — internal milestone (Step 4)
-    FinalSentToStudent   = 7,  // Advisor released final results to student (Step 5)
+    // ── Final self-assessment + advisor final review ────────────────────────
+    FinalInProgress            = 5,  // Advisor saving final scores (Step 3)
+    Completed                  = 6,  // Advisor pressed Complete — internal milestone (Step 4)
+    FinalSentToStudent         = 7,  // Advisor released final results to student (Step 5)
+    FinalSelfAssessmentSubmitted = 8,  // Student submitted end-of-term final self-assessment; advisor final review may begin
 
     // ── Legacy alias ──────────────────────────────────────────────────────────
     UnderReview          = FinalInProgress   // same int value — backwards compat

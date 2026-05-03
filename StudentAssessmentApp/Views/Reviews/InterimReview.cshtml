@@ -34,13 +34,30 @@
     </div>
 </div>
 
+@if (TempData["ErrorMessage"] != null)
+{
+    <div class="alert alert-danger alert-dismissible fade show mb-4">
+        <i class="fas fa-exclamation-triangle me-2"></i>@TempData["ErrorMessage"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+}
+
 
 <!-- Navigation back to Final Review -->
 <div class="d-flex justify-content-end mb-2">
-    <a asp-controller="Reviews" asp-action="Review" asp-route-id="@Model.StudentAssessmentId"
-       class="btn btn-outline-success btn-sm">
-        <i class="fas fa-arrow-right me-1"></i>Go to Final Review
-    </a>
+    @if (Model.FinalSelfAssessmentSubmitted)
+    {
+        <a asp-controller="Reviews" asp-action="Review" asp-route-id="@Model.StudentAssessmentId"
+           class="btn btn-outline-success btn-sm">
+            <i class="fas fa-arrow-right me-1"></i>Go to Final Review
+        </a>
+    }
+    else
+    {
+        <button type="button" class="btn btn-outline-secondary btn-sm" disabled>
+            <i class="fas fa-lock me-1"></i>Final Review Unlocks After Student Final Self-Assessment
+        </button>
+    }
 </div>
 
 <!-- Interim Info Banner -->
@@ -243,10 +260,19 @@
         <button type="submit" class="btn btn-warning btn-lg">
             <i class="fas fa-save me-2"></i>Save Interim Review
         </button>
-        <a asp-action="Review" asp-route-id="@Model.StudentAssessmentId"
-           class="btn btn-outline-secondary btn-lg">
-            <i class="fas fa-arrow-right me-2"></i>Go to Final Review
-        </a>
+        @if (Model.FinalSelfAssessmentSubmitted)
+        {
+            <a asp-action="Review" asp-route-id="@Model.StudentAssessmentId"
+               class="btn btn-outline-secondary btn-lg">
+                <i class="fas fa-arrow-right me-2"></i>Go to Final Review
+            </a>
+        }
+        else
+        {
+            <button type="button" class="btn btn-outline-secondary btn-lg" disabled>
+                <i class="fas fa-lock me-2"></i>Final Review Unlocks After Student Final Self-Assessment
+            </button>
+        }
     </div>
 </form>
 

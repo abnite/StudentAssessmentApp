@@ -7,9 +7,10 @@ public class DashboardVm
     // Totals
     public int TotalGroups { get; set; }
     public int TotalPending { get; set; }
-    
-    public int SkillsCount{ get; set; }
-    
+    public int TotalCompleted { get; set; }
+
+    public int SkillsCount { get; set; }
+
     // Skills count per assessment group
     public Dictionary<string, int> SkillsCountByGroupId { get; set; } = new();
 
@@ -21,21 +22,22 @@ public class DashboardVm
     public List<AssessmentGroup> Groups { get; set; } = new();
     public List<StudentAssessment> PendingReviews { get; set; } = new();
 
-    public static DashboardVm From(IEnumerable<AssessmentGroup> groups, IEnumerable<StudentAssessment> pending, int take = 5)
+    public static DashboardVm From(IEnumerable<AssessmentGroup> groups, IEnumerable<StudentAssessment> pending, int totalPending, int totalCompleted, int take = 5)
     {
         var gList = groups.ToList();
         var pList = pending.ToList();
-        
+
         var perGroup = gList.ToDictionary(
             g => g.Id,
-            g => g.Skills?.Count ?? 0   
+            g => g.Skills?.Count ?? 0
         );
 
         return new DashboardVm
         {
             TotalGroups = gList.Count,
-            TotalPending = pList.Count,
-            
+            TotalPending = totalPending,
+            TotalCompleted = totalCompleted,
+
             SkillsCount = perGroup.Values.Sum(),
 
             SkillsCountByGroupId = perGroup,

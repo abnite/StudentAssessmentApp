@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using StudentAssessmentApp.Data;
+using StudentAssessmentApp.Helpers;
 using StudentAssessmentApp.Interfaces;
 using StudentAssessmentApp.Models;
 
@@ -9,6 +10,48 @@ public class StudentAssessmentService : IStudentAssessmentService
 {
     private readonly StudentAssesmentDbContext _db;
     public StudentAssessmentService(StudentAssesmentDbContext db) => _db = db;
+
+    private async Task<StudentAssessment> LoadOwnedAssessmentForStudentAsync(
+        string studentAssessmentId,
+        string studentId,
+        bool includeGroup = false)
+    {
+        IQueryable<StudentAssessment> query = _db.StudentAssessments;
+        if (includeGroup)
+            query = query.Include(sa => sa.AssessmentGroup);
+
+        var sa = await query.FirstOrDefaultAsync(x => x.Id == studentAssessmentId && (x.IsDeleted != true))
+                 ?? throw new KeyNotFoundException("Student assessment not found.");
+
+        if (sa.StudentId != studentId)
+            throw new UnauthorizedAccessException("You do not own this assessment.");
+
+        return sa;
+    }
+
+    private static bool IsLocked(StudentAssessment sa)
+        => sa.Status == AssessmentStatus.Completed
+        || sa.Status == AssessmentStatus.FinalSentToStudent
+        || sa.ReviewedAtUtc.HasValue;
+
+    private static DateTime? GetFinalSelfAssessmentAvailableAtUtc(StudentAssessment sa)
+        => AssessmentWorkflowHelper.GetFinalSelfAssessmentAvailableAtUtc(sa);
+
+    private static bool CanEditFinalSelfAssessment(StudentAssessment sa, DateTime utcNow)
+    {
+        if (sa.SubmittedAtUtc == null || sa.FinalSelfSubmittedAtUtc.HasValue || IsLocked(sa))
+            return false;
+
+        var opensAt = GetFinalSelfAssessmentAvailableAtUtc(sa);
+        return opensAt.HasValue && utcNow >= opensAt.Value;
+    }
+
+    private async Task<List<string>> GetActiveSkillIdsAsync(string groupId)
+        => await _db.Skills
+            .Where(s => s.AssessmentGroupId == groupId && (s.IsDeleted != true))
+            .OrderBy(s => s.DisplayOrder)
+            .Select(s => s.Id)
+            .ToListAsync();
 
     // ── Shared base query for a student ──────────────────────────────────────
     private IQueryable<StudentAssessment> BaseStudentQuery(string studentId)
@@ -33,6 +76,7 @@ public class StudentAssessmentService : IStudentAssessmentService
         AssessmentStatus.InterimInProgress,
         AssessmentStatus.InterimCompleted,
         AssessmentStatus.InterimSentToStudent,
+        AssessmentStatus.FinalSelfAssessmentSubmitted,
         AssessmentStatus.FinalInProgress,
         AssessmentStatus.Completed          // advisor done but not yet released
     };
@@ -60,7 +104,7 @@ public class StudentAssessmentService : IStudentAssessmentService
 
         result.UnderReviewPreview = await WithListIncludes(
             BaseStudentQuery(studentId).Where(sa => UnderReviewStatuses.Contains(sa.Status))
-                .OrderByDescending(sa => sa.SubmittedAtUtc ?? sa.DateAdded))
+                .OrderByDescending(sa => sa.FinalSelfSubmittedAtUtc ?? sa.SubmittedAtUtc ?? sa.DateAdded))
             .Take(previewCount).ToListAsync();
 
         result.CompletedPreview = await WithListIncludes(
@@ -95,7 +139,7 @@ public class StudentAssessmentService : IStudentAssessmentService
             _             => q   // "all" — no filter
         };
 
-        q = q.OrderByDescending(sa => sa.SubmittedAtUtc ?? sa.DateAdded);
+        q = q.OrderByDescending(sa => sa.FinalSelfSubmittedAtUtc ?? sa.SubmittedAtUtc ?? sa.DateAdded);
 
         var total = await q.CountAsync();
         var items = await WithListIncludes(q)
@@ -150,14 +194,15 @@ public class StudentAssessmentService : IStudentAssessmentService
             .Include(sa => sa.ProgressNotes).ThenInclude(n => n.Skill)
             .FirstOrDefaultAsync(sa => sa.Id == studentAssessmentId && (sa.IsDeleted != true));
 
-    public async Task UpsertRatingAsync(string studentAssessmentId, string skillId, int current, int target, string? note)
+    public async Task UpsertRatingAsync(string studentAssessmentId, string studentId, string skillId, int current, int target, string? note)
     {
         if (current < 1 || current > 5) throw new ArgumentOutOfRangeException(nameof(current));
         if (target  < 1 || target  > 5) throw new ArgumentOutOfRangeException(nameof(target));
 
-        var sa = await _db.StudentAssessments
-                          .FirstOrDefaultAsync(x => x.Id == studentAssessmentId && (x.IsDeleted != true))
-                 ?? throw new KeyNotFoundException("Student assessment not found.");
+        var sa = await LoadOwnedAssessmentForStudentAsync(studentAssessmentId, studentId);
+
+        if (sa.Status != AssessmentStatus.Draft)
+            throw new InvalidOperationException("The initial self-assessment can no longer be edited.");
 
         var skill = await _db.Skills
                              .FirstOrDefaultAsync(s => s.Id == skillId && (s.IsDeleted != true))
@@ -190,14 +235,103 @@ public class StudentAssessmentService : IStudentAssessmentService
         await _db.SaveChangesAsync();
     }
 
-    public async Task SubmitAsync(string studentAssessmentId)
+    public async Task SubmitAsync(string studentAssessmentId, string studentId)
     {
-        var sa = await _db.StudentAssessments
-                          .FirstOrDefaultAsync(x => x.Id == studentAssessmentId && (x.IsDeleted != true))
-                 ?? throw new KeyNotFoundException("Student assessment not found.");
+        var sa = await LoadOwnedAssessmentForStudentAsync(studentAssessmentId, studentId, includeGroup: true);
+
+        if (sa.Status != AssessmentStatus.Draft)
+            throw new InvalidOperationException("The initial self-assessment has already been submitted.");
+
+        var skillIds = await GetActiveSkillIdsAsync(sa.AssessmentGroupId);
+        if (skillIds.Count == 0)
+            throw new InvalidOperationException("This assessment group has no active skills.");
+
+        var ratedSkillCount = await _db.StudentRatings
+            .Where(r => r.StudentAssessmentId == studentAssessmentId && skillIds.Contains(r.SkillId))
+            .Select(r => r.SkillId)
+            .Distinct()
+            .CountAsync();
+
+        if (ratedSkillCount != skillIds.Count)
+            throw new InvalidOperationException("Save ratings for every skill before submitting the initial self-assessment.");
 
         sa.Status         = AssessmentStatus.Submitted;
         sa.SubmittedAtUtc = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+    }
+
+    public async Task UpsertFinalSelfRatingAsync(
+        string studentAssessmentId,
+        string studentId,
+        string skillId,
+        int finalScore,
+        string? reflectionNote)
+    {
+        if (finalScore < 1 || finalScore > 5) throw new ArgumentOutOfRangeException(nameof(finalScore));
+
+        var sa = await LoadOwnedAssessmentForStudentAsync(studentAssessmentId, studentId, includeGroup: true);
+
+        if (sa.SubmittedAtUtc == null || sa.Status == AssessmentStatus.Draft)
+            throw new InvalidOperationException("Submit the initial self-assessment before completing the final self-assessment.");
+
+        if (sa.FinalSelfSubmittedAtUtc.HasValue)
+            throw new InvalidOperationException("The final self-assessment has already been submitted and cannot be edited.");
+
+        if (IsLocked(sa))
+            throw new InvalidOperationException("This assessment is locked because the advisor has completed the review.");
+
+        if (!CanEditFinalSelfAssessment(sa, DateTime.UtcNow))
+        {
+            var opensAt = GetFinalSelfAssessmentAvailableAtUtc(sa);
+            var openText = opensAt?.ToString("MMMM d, yyyy 'at' HH:mm 'UTC'") ?? "the end of the assessment period";
+            throw new InvalidOperationException($"The final self-assessment is not available yet. It opens on {openText}.");
+        }
+
+        var rating = await _db.StudentRatings
+            .FirstOrDefaultAsync(r => r.StudentAssessmentId == studentAssessmentId && r.SkillId == skillId)
+            ?? throw new InvalidOperationException("Complete the initial self-assessment for all skills before entering final self-assessment scores.");
+
+        rating.FinalSelfScore = finalScore;
+        rating.FinalReflectionNote = string.IsNullOrWhiteSpace(reflectionNote) ? null : reflectionNote.Trim();
+
+        await _db.SaveChangesAsync();
+    }
+
+    public async Task SubmitFinalSelfAssessmentAsync(string studentAssessmentId, string studentId)
+    {
+        var sa = await LoadOwnedAssessmentForStudentAsync(studentAssessmentId, studentId, includeGroup: true);
+
+        if (sa.SubmittedAtUtc == null || sa.Status == AssessmentStatus.Draft)
+            throw new InvalidOperationException("Submit the initial self-assessment before completing the final self-assessment.");
+
+        if (sa.FinalSelfSubmittedAtUtc.HasValue)
+            throw new InvalidOperationException("The final self-assessment has already been submitted.");
+
+        if (IsLocked(sa))
+            throw new InvalidOperationException("This assessment is locked because the advisor has completed the review.");
+
+        if (!CanEditFinalSelfAssessment(sa, DateTime.UtcNow))
+        {
+            var opensAt = GetFinalSelfAssessmentAvailableAtUtc(sa);
+            var openText = opensAt?.ToString("MMMM d, yyyy 'at' HH:mm 'UTC'") ?? "the end of the assessment period";
+            throw new InvalidOperationException($"The final self-assessment is not available yet. It opens on {openText}.");
+        }
+
+        var skillIds = await GetActiveSkillIdsAsync(sa.AssessmentGroupId);
+        var finalSkillCount = await _db.StudentRatings
+            .Where(r => r.StudentAssessmentId == studentAssessmentId
+                     && skillIds.Contains(r.SkillId)
+                     && r.FinalSelfScore.HasValue)
+            .Select(r => r.SkillId)
+            .Distinct()
+            .CountAsync();
+
+        if (finalSkillCount != skillIds.Count)
+            throw new InvalidOperationException("Enter a final self-assessment score for every skill before submitting.");
+
+        sa.Status = AssessmentStatus.FinalSelfAssessmentSubmitted;
+        sa.FinalSelfSubmittedAtUtc = DateTime.UtcNow;
+
         await _db.SaveChangesAsync();
     }
 
@@ -209,6 +343,7 @@ public class StudentAssessmentService : IStudentAssessmentService
             AssessmentStatus.InterimInProgress,
             AssessmentStatus.InterimCompleted,
             AssessmentStatus.InterimSentToStudent,
+            AssessmentStatus.FinalSelfAssessmentSubmitted,
             AssessmentStatus.FinalInProgress
         };
 
@@ -219,7 +354,7 @@ public class StudentAssessmentService : IStudentAssessmentService
             .Where(sa => (sa.IsDeleted != true)
                       && pendingStatuses.Contains(sa.Status)
                       && sa.AssessmentGroup.AdvisorId == advisorId)
-            .OrderByDescending(sa => sa.SubmittedAtUtc ?? sa.DateAdded)
+            .OrderByDescending(sa => sa.FinalSelfSubmittedAtUtc ?? sa.SubmittedAtUtc ?? sa.DateAdded)
             .ToListAsync();
     }
 }

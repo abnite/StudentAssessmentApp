@@ -10,6 +10,11 @@ public class ReviewListVm
 
     public bool ShowPendingOnly { get; set; }
 
+    // Accurate totals from DB — not limited to the current page
+    public int TotalAll { get; set; }
+    public int TotalPending { get; set; }
+    public int TotalCompleted { get; set; }
+
     public class Item
     {
         public string Id { get; set; } = default!;

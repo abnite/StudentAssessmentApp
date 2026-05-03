@@ -1,0 +1,529 @@
+@using StudentAssessmentApp.Models
+@model StudentAssessmentApp.ViewModels.FinalSelfAssessmentVm
+
+@{
+    ViewData["Title"] = "Final Self-Assessment";
+    Layout = "_BackendLayout";
+
+    var targetText = Model.TargetMonths switch
+    {
+        0 or 12 => "the end of the year",
+        1 => "the end of the month",
+        _ => $"the end of the next {Model.TargetMonths} months"
+    };
+}
+
+<div class="page-header">
+    <h1 class="page-title">@Model.GroupName - Final Self-Assessment</h1>
+    <div class="page-breadcrumb">
+        <span class="breadcrumb-item">
+            <a asp-controller="StudentDashboard" asp-action="Index">Dashboard</a>
+        </span>
+        <i class="fas fa-chevron-right"></i>
+        <span class="breadcrumb-item">
+            <a asp-controller="StudentAssessments" asp-action="Comparison" asp-route-id="@Model.StudentAssessmentId">Comparison</a>
+        </span>
+        <i class="fas fa-chevron-right"></i>
+        <span class="breadcrumb-item active">Final Self-Assessment</span>
+    </div>
+</div>
+
+@if (TempData["Saved"] != null)
+{
+    <div class="alert alert-success alert-dismissible fade show">
+        <i class="fas fa-save me-2"></i>Your final self-assessment draft has been saved.
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+}
+@if (TempData["ErrorMessage"] != null)
+{
+    <div class="alert alert-danger alert-dismissible fade show">
+        <i class="fas fa-exclamation-triangle me-2"></i>@TempData["ErrorMessage"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+}
+
+<div class="stage-summary mb-4">
+    <div class="row g-3">
+        <div class="col-md-4">
+            <div class="summary-tile">
+                <span class="summary-label">Initial Submitted</span>
+                <span class="summary-value">@(Model.InitialSubmittedAtUtc?.ToString("MMM d, yyyy") ?? "Not yet submitted")</span>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="summary-tile">
+                <span class="summary-label">Final Window Opens</span>
+                <span class="summary-value">@(Model.FinalAssessmentAvailableAtUtc?.ToString("MMM d, yyyy") ?? "TBD")</span>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="summary-tile">
+                <span class="summary-label">Status</span>
+                <span class="summary-value">
+                    @if (Model.IsLocked)
+                    {
+                        <span class="badge bg-secondary">Locked</span>
+                    }
+                    else if (Model.FinalSelfSubmittedAtUtc.HasValue)
+                    {
+                        <span class="badge bg-success">Submitted</span>
+                    }
+                    else if (Model.IsAvailableNow)
+                    {
+                        <span class="badge bg-warning text-dark">Ready Now</span>
+                    }
+                    else
+                    {
+                        <span class="badge bg-info text-dark">Not Open Yet</span>
+                    }
+                </span>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (Model.IsLocked)
+{
+    <div class="alert alert-secondary mb-4">
+        <i class="fas fa-lock me-2"></i>
+        This assessment is locked because the advisor has already completed the final review.
+        <a asp-action="Comparison" asp-route-id="@Model.StudentAssessmentId" class="alert-link ms-1">View your comparison summary.</a>
+    </div>
+}
+else if (Model.FinalSelfSubmittedAtUtc.HasValue)
+{
+    <div class="alert alert-success mb-4">
+        <i class="fas fa-check-circle me-2"></i>
+        You submitted your final self-assessment on <strong>@Model.FinalSelfSubmittedAtUtc.Value.ToString("MMMM d, yyyy 'at' HH:mm 'UTC'")</strong>.
+        <a asp-action="Comparison" asp-route-id="@Model.StudentAssessmentId" class="alert-link ms-1">View your comparison summary.</a>
+    </div>
+}
+else if (!Model.IsAvailableNow)
+{
+    <div class="alert alert-info mb-4">
+        <i class="fas fa-hourglass-half me-2"></i>
+        Your final self-assessment becomes available at <strong>@Model.FinalAssessmentAvailableAtUtc?.ToString("MMMM d, yyyy 'at' HH:mm 'UTC'")</strong>,
+        which is based on the assessment period for this group. You can still review your initial submission and targets in the comparison screen.
+    </div>
+}
+
+<form asp-action="SaveFinalAssessment" method="post" id="finalSelfForm">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="StudentAssessmentId" value="@Model.StudentAssessmentId" />
+    <input type="hidden" name="GroupId" value="@Model.GroupId" />
+
+    <div class="intro-card mb-4">
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
+            <div>
+                <h4 class="mb-1">End-of-Term Reflection</h4>
+                <p class="text-muted mb-0">
+                    Update your final/current score for each skill at <strong>@targetText</strong>.
+                    Your advisor will compare your starting point, target, and final self-assessment before completing the review.
+                </p>
+            </div>
+            <a asp-action="Comparison" asp-route-id="@Model.StudentAssessmentId" class="btn btn-outline-primary">
+                <i class="fas fa-balance-scale me-2"></i>View Comparison
+            </a>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        @for (var i = 0; i < Model.Ratings.Count; i++)
+        {
+            var rating = Model.Ratings[i];
+            var importanceClass = rating.Importance switch
+            {
+                ImportanceLevel.Extremely => "critical",
+                ImportanceLevel.Very => "very-important",
+                ImportanceLevel.Neutral => "important",
+                ImportanceLevel.Slightly => "moderate",
+                ImportanceLevel.Low => "slight",
+                _ => "not-important"
+            };
+            var defaultFinal = rating.FinalScore ?? rating.InitialScore;
+
+            <div class="col-12">
+                <div class="final-card">
+                    <div class="final-card-header">
+                        <div class="d-flex justify-content-between align-items-center gap-3 flex-wrap">
+                            <div>
+                                <h4 class="mb-1">@rating.SkillName</h4>
+                                <span class="importance-badge @importanceClass">@rating.Importance</span>
+                            </div>
+                            <div class="skill-order">Skill @(i + 1) of @Model.Ratings.Count</div>
+                        </div>
+                    </div>
+
+                    <div class="final-card-body">
+                        <input type="hidden" name="Ratings[@i].SkillId" value="@rating.SkillId" />
+                        <input type="hidden" name="Ratings[@i].InitialScore" value="@rating.InitialScore" />
+
+                        <div class="row g-4">
+                            <div class="col-lg-5">
+                                <div class="snapshot-panel">
+                                    <h6 class="panel-title"><i class="fas fa-clipboard-list me-2 text-primary"></i>Initial Snapshot</h6>
+                                    <div class="snapshot-grid">
+                                        <div class="snapshot-item">
+                                            <span class="snapshot-label">Initial Score</span>
+                                            <span class="snapshot-value initial">@rating.InitialScore / 5</span>
+                                        </div>
+                                        <div class="snapshot-item">
+                                            <span class="snapshot-label">Target Score</span>
+                                            <span class="snapshot-value target">@rating.TargetScore / 5</span>
+                                        </div>
+                                    </div>
+
+                                    @if (!string.IsNullOrWhiteSpace(rating.InitialNote))
+                                    {
+                                        <div class="note-panel mt-3">
+                                            <small class="text-muted d-block mb-1">Initial note</small>
+                                            <p class="mb-0">@rating.InitialNote</p>
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+
+                            <div class="col-lg-7">
+                                <div class="snapshot-panel snapshot-panel--final">
+                                    <h6 class="panel-title"><i class="fas fa-flag-checkered me-2 text-success"></i>Final Self-Assessment</h6>
+
+                                    <label class="form-label fw-semibold">Final/current score</label>
+                                    <div class="slider-row">
+                                        <input type="range"
+                                               class="form-range final-slider"
+                                               min="1"
+                                               max="5"
+                                               step="1"
+                                               value="@defaultFinal"
+                                               name="Ratings[@i].FinalScore"
+                                               data-index="@i"
+                                               data-initial="@rating.InitialScore"
+                                               data-target="@rating.TargetScore"
+                                               @(Model.IsAvailableNow ? null : "disabled") />
+                                        <div class="score-pill" id="finalScore_@i">@defaultFinal</div>
+                                    </div>
+                                    <div class="scale-labels">
+                                        <span>Novice</span>
+                                        <span>Beginner</span>
+                                        <span>Intermediate</span>
+                                        <span>Advanced</span>
+                                        <span>Expert</span>
+                                    </div>
+
+                                    <div class="comparison-chip-row mt-3">
+                                        <div class="comparison-chip">
+                                            <small>Progress Made</small>
+                                            <strong id="progressChip_@i">@(defaultFinal - rating.InitialScore >= 0 ? "+" : "")@(defaultFinal - rating.InitialScore)</strong>
+                                        </div>
+                                        <div class="comparison-chip">
+                                            <small>Gap To Target</small>
+                                            <strong id="gapChip_@i">@(Math.Max(rating.TargetScore - defaultFinal, 0))</strong>
+                                        </div>
+                                        <div class="comparison-chip">
+                                            <small>Target Status</small>
+                                            <strong id="targetChip_@i">@(defaultFinal >= rating.TargetScore ? "Achieved" : "Not Yet")</strong>
+                                        </div>
+                                    </div>
+
+                                    <div class="mt-3">
+                                        <label class="form-label fw-semibold">Final reflection / progress note</label>
+                                        <textarea class="form-control"
+                                                  name="Ratings[@i].FinalReflectionNote"
+                                                  rows="3"
+                                                  placeholder="Describe what changed, what helped, and where you still need support."
+                                                  @(Model.IsAvailableNow ? null : "disabled")>@rating.FinalReflectionNote</textarea>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="action-bar-sticky mt-4">
+        <div class="container">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 py-3">
+                <div class="text-muted small">
+                    <i class="fas fa-info-circle me-1"></i>
+                    After you submit the final self-assessment, the advisor's final review can begin and your entries will become read-only.
+                </div>
+                <div class="d-flex gap-2 flex-wrap">
+                    <a asp-action="Comparison" asp-route-id="@Model.StudentAssessmentId" class="btn btn-outline-secondary">
+                        <i class="fas fa-arrow-left me-2"></i>Back to Comparison
+                    </a>
+                    <button type="submit"
+                            class="btn btn-outline-primary"
+                            @(Model.IsAvailableNow ? null : "disabled")>
+                        <i class="fas fa-save me-2"></i>Save Final Draft
+                    </button>
+                    <button type="button"
+                            class="btn btn-success"
+                            data-bs-toggle="modal"
+                            data-bs-target="#submitFinalModal"
+                            @(Model.IsAvailableNow ? null : "disabled")>
+                        <i class="fas fa-paper-plane me-2"></i>Submit Final Self-Assessment
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</form>
+
+<div class="modal fade" id="submitFinalModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="fas fa-paper-plane text-success me-2"></i>Submit Final Self-Assessment</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-info mb-0">
+                    <i class="fas fa-info-circle me-2"></i>
+                    Submitting this final self-assessment will lock your final scores and reflections.
+                    Your advisor will then be able to begin the final review.
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit"
+                        form="finalSelfForm"
+                        formaction="@Url.Action("SubmitFinalAssessment", "StudentAssessments")"
+                        class="btn btn-success">
+                    <i class="fas fa-check-circle me-2"></i>Yes, Submit
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .stage-summary, .intro-card, .final-card, .summary-tile {
+        background: white;
+        border: 1px solid var(--gray-200);
+        border-radius: 18px;
+        box-shadow: var(--shadow);
+    }
+
+    .summary-tile {
+        padding: 1.25rem;
+        height: 100%;
+    }
+
+    .summary-label {
+        display: block;
+        font-size: .8rem;
+        font-weight: 700;
+        color: var(--gray-500);
+        text-transform: uppercase;
+        letter-spacing: .04em;
+        margin-bottom: .4rem;
+    }
+
+    .summary-value {
+        font-size: 1rem;
+        font-weight: 600;
+        color: var(--gray-900);
+    }
+
+    .intro-card {
+        padding: 1.5rem;
+    }
+
+    .final-card-header {
+        padding: 1.25rem 1.5rem;
+        border-bottom: 1px solid var(--gray-200);
+        background: linear-gradient(135deg, var(--gray-50) 0%, white 100%);
+    }
+
+    .final-card-body {
+        padding: 1.5rem;
+    }
+
+    .snapshot-panel {
+        background: var(--gray-50);
+        border: 1px solid var(--gray-200);
+        border-radius: 16px;
+        padding: 1.25rem;
+        height: 100%;
+    }
+
+    .snapshot-panel--final {
+        background: #f8fafc;
+    }
+
+    .panel-title {
+        font-weight: 700;
+        margin-bottom: 1rem;
+    }
+
+    .snapshot-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1rem;
+    }
+
+    .snapshot-item {
+        background: white;
+        border-radius: 14px;
+        padding: 1rem;
+        border: 1px solid var(--gray-200);
+    }
+
+    .snapshot-label {
+        display: block;
+        color: var(--gray-500);
+        font-size: .8rem;
+        margin-bottom: .35rem;
+    }
+
+    .snapshot-value {
+        font-size: 1.1rem;
+        font-weight: 700;
+    }
+
+    .snapshot-value.initial {
+        color: #2563eb;
+    }
+
+    .snapshot-value.target {
+        color: #d97706;
+    }
+
+    .note-panel {
+        background: white;
+        border-radius: 14px;
+        padding: 1rem;
+        border: 1px solid var(--gray-200);
+    }
+
+    .slider-row {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+    }
+
+    .score-pill {
+        width: 48px;
+        height: 48px;
+        border-radius: 14px;
+        background: #16a34a;
+        color: white;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 700;
+        font-size: 1.2rem;
+    }
+
+    .scale-labels {
+        display: flex;
+        justify-content: space-between;
+        color: var(--gray-500);
+        font-size: .72rem;
+        margin-top: .35rem;
+    }
+
+    .comparison-chip-row {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: .75rem;
+    }
+
+    .comparison-chip {
+        background: white;
+        border: 1px solid var(--gray-200);
+        border-radius: 14px;
+        padding: .85rem 1rem;
+    }
+
+    .comparison-chip small {
+        display: block;
+        color: var(--gray-500);
+        margin-bottom: .35rem;
+    }
+
+    .comparison-chip strong {
+        font-size: 1rem;
+        color: var(--gray-900);
+    }
+
+    .skill-order {
+        font-size: .82rem;
+        font-weight: 600;
+        color: var(--gray-500);
+    }
+
+    .importance-badge {
+        padding: 0.35rem 0.85rem;
+        border-radius: 999px;
+        font-size: .82rem;
+        font-weight: 700;
+    }
+
+    .importance-badge.critical {
+        background: #fee2e2;
+        color: #b91c1c;
+    }
+
+    .importance-badge.very-important {
+        background: #fef3c7;
+        color: #b45309;
+    }
+
+    .importance-badge.important {
+        background: #dbeafe;
+        color: #1d4ed8;
+    }
+
+    .importance-badge.moderate {
+        background: #ccfbf1;
+        color: #0f766e;
+    }
+
+    .importance-badge.slight,
+    .importance-badge.not-important {
+        background: #f3f4f6;
+        color: #4b5563;
+    }
+
+    .action-bar-sticky {
+        position: sticky;
+        bottom: 0;
+        z-index: 1000;
+        background: rgba(255, 255, 255, 0.96);
+        border-top: 1px solid var(--gray-200);
+        backdrop-filter: blur(10px);
+    }
+
+    @@media (max-width: 991.98px) {
+        .snapshot-grid,
+        .comparison-chip-row {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+
+@section Scripts {
+    <script>
+        document.querySelectorAll('.final-slider').forEach(slider => {
+            slider.addEventListener('input', function () {
+                const index = this.dataset.index;
+                const initial = parseInt(this.dataset.initial, 10);
+                const target = parseInt(this.dataset.target, 10);
+                const current = parseInt(this.value, 10);
+
+                document.getElementById('finalScore_' + index).textContent = current;
+
+                const progress = current - initial;
+                const gap = Math.max(target - current, 0);
+
+                document.getElementById('progressChip_' + index).textContent = (progress >= 0 ? '+' : '') + progress;
+                document.getElementById('gapChip_' + index).textContent = gap;
+                document.getElementById('targetChip_' + index).textContent = current >= target ? 'Achieved' : 'Not Yet';
+            });
+        });
+    </script>
+}

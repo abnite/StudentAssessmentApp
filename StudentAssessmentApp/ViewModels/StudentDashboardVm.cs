@@ -1,4 +1,5 @@
 using StudentAssessmentApp.Interfaces;
+using StudentAssessmentApp.Helpers;
 using StudentAssessmentApp.Models;
 
 namespace StudentAssessmentApp.ViewModels;
@@ -42,6 +43,10 @@ public class StudentDashboardVm
         public DateTime? SubmittedAtUtc { get; set; }
         public DateTime? ProposedMeetingUtc { get; set; }
         public string? AdvisorName { get; set; }
+        public DateTime? FinalSelfSubmittedAtUtc { get; set; }
+        public DateTime? FinalAssessmentAvailableAtUtc { get; set; }
+        public bool FinalSelfAssessmentAvailable { get; set; }
+        public bool FinalSelfAssessmentSubmitted { get; set; }
 
         // ── Final results ──────────────────────────────────────────────────────
         public bool FinalReleasedToStudent { get; set; }
@@ -58,46 +63,71 @@ public class StudentDashboardVm
 
         // ── Progress notes ─────────────────────────────────────────────────────
         public int ProgressNoteCount { get; set; }
+        public bool CanAddProgressNotes => Status != AssessmentStatus.Draft
+                                           && !FinalSelfAssessmentSubmitted
+                                           && Status != AssessmentStatus.Completed
+                                           && Status != AssessmentStatus.FinalSentToStudent;
+        public bool CanStartFinalSelfAssessment => FinalSelfAssessmentAvailable
+                                                   && !FinalSelfAssessmentSubmitted
+                                                   && Status != AssessmentStatus.Completed
+                                                   && Status != AssessmentStatus.FinalSentToStudent;
+        public bool CanViewComparison => FinalSelfAssessmentSubmitted
+                                         || Status == AssessmentStatus.FinalInProgress
+                                         || Status == AssessmentStatus.Completed
+                                         || Status == AssessmentStatus.FinalSentToStudent;
 
         // ── Status display ─────────────────────────────────────────────────────
         public string StatusLabel => Status switch
         {
-            AssessmentStatus.Draft                => "In Progress",
-            AssessmentStatus.Submitted            => "Awaiting Advisor",
-            AssessmentStatus.InterimInProgress    => "Interim Review Started",
-            AssessmentStatus.InterimCompleted     => "Interim Review Ready",
+            AssessmentStatus.Draft when !SubmittedAtUtc.HasValue => "Initial Self-Assessment In Progress",
+            AssessmentStatus.Submitted when CanStartFinalSelfAssessment => "Final Self-Assessment Ready",
+            AssessmentStatus.Submitted => "Assessment Period In Progress",
+            AssessmentStatus.InterimInProgress when CanStartFinalSelfAssessment => "Final Self-Assessment Ready",
+            AssessmentStatus.InterimInProgress => "Interim Review Started",
+            AssessmentStatus.InterimCompleted when CanStartFinalSelfAssessment => "Final Self-Assessment Ready",
+            AssessmentStatus.InterimCompleted => "Interim Review Ready",
+            AssessmentStatus.InterimSentToStudent when CanStartFinalSelfAssessment => "Final Self-Assessment Ready",
             AssessmentStatus.InterimSentToStudent => "Interim Results Available",
-            AssessmentStatus.FinalInProgress      => "Final Review In Progress",
-            AssessmentStatus.Completed            => "Results Pending Release",
-            AssessmentStatus.FinalSentToStudent   => "Final Results Released",
-            _                                     => Status.ToString()
+            AssessmentStatus.FinalSelfAssessmentSubmitted => "Awaiting Advisor Review",
+            AssessmentStatus.FinalInProgress => "Final Review In Progress",
+            AssessmentStatus.Completed => "Results Pending Release",
+            AssessmentStatus.FinalSentToStudent => "Final Results Released",
+            _ => Status.ToString()
         };
 
         public string StatusColour => Status switch
         {
-            AssessmentStatus.Draft                => "#0891b2",   // teal
-            AssessmentStatus.Submitted            => "#d97706",   // amber
+            AssessmentStatus.Draft => "#0891b2",
+            AssessmentStatus.Submitted when CanStartFinalSelfAssessment => "#b45309",
+            AssessmentStatus.Submitted => "#d97706",
+            AssessmentStatus.InterimInProgress when CanStartFinalSelfAssessment => "#b45309",
             AssessmentStatus.InterimInProgress or
-            AssessmentStatus.InterimCompleted     => "#059669",   // green
-            AssessmentStatus.InterimSentToStudent => "#0e7490",   // dark teal
-            AssessmentStatus.FinalInProgress      => "#2563eb",   // blue
-            AssessmentStatus.Completed            => "#92400e",   // amber dark
-            AssessmentStatus.FinalSentToStudent   => "#065f46",   // deep green
-            _                                     => "#6b7280"
+            AssessmentStatus.InterimCompleted => "#059669",
+            AssessmentStatus.InterimSentToStudent when CanStartFinalSelfAssessment => "#b45309",
+            AssessmentStatus.InterimSentToStudent => "#0e7490",
+            AssessmentStatus.FinalSelfAssessmentSubmitted => "#7c2d12",
+            AssessmentStatus.FinalInProgress => "#2563eb",
+            AssessmentStatus.Completed => "#92400e",
+            AssessmentStatus.FinalSentToStudent => "#065f46",
+            _ => "#6b7280"
         };
 
         /// <summary>20% opacity background version of StatusColour for the pill background.</summary>
         public string StatusColour20 => Status switch
         {
-            AssessmentStatus.Draft                => "#e0f9fe",
-            AssessmentStatus.Submitted            => "#fef3c7",
+            AssessmentStatus.Draft => "#e0f9fe",
+            AssessmentStatus.Submitted when CanStartFinalSelfAssessment => "#ffedd5",
+            AssessmentStatus.Submitted => "#fef3c7",
+            AssessmentStatus.InterimInProgress when CanStartFinalSelfAssessment => "#ffedd5",
             AssessmentStatus.InterimInProgress or
-            AssessmentStatus.InterimCompleted     => "#d1fae5",
+            AssessmentStatus.InterimCompleted => "#d1fae5",
+            AssessmentStatus.InterimSentToStudent when CanStartFinalSelfAssessment => "#ffedd5",
             AssessmentStatus.InterimSentToStudent => "#ccf2f4",
-            AssessmentStatus.FinalInProgress      => "#dbeafe",
-            AssessmentStatus.Completed            => "#fef3c7",
-            AssessmentStatus.FinalSentToStudent   => "#d1fae5",
-            _                                     => "#f3f4f6"
+            AssessmentStatus.FinalSelfAssessmentSubmitted => "#ffedd5",
+            AssessmentStatus.FinalInProgress => "#dbeafe",
+            AssessmentStatus.Completed => "#fef3c7",
+            AssessmentStatus.FinalSentToStudent => "#d1fae5",
+            _ => "#f3f4f6"
         };
     }
 
@@ -150,11 +180,16 @@ public class StudentDashboardVm
         return vm;
     }
 
-    private static Item ToItem(StudentAssessment sa)
+    public static Item ToItem(StudentAssessment sa)
     {
         var ratings   = sa.Ratings?.ToList() ?? new();
-        var finalFb   = sa.Feedbacks?.FirstOrDefault(f => f.Stage == FeedbackStage.Final   && f.IsDeleted != true);
-        var interimFb = sa.Feedbacks?.FirstOrDefault(f => f.Stage == FeedbackStage.Interim && f.IsDeleted != true);
+        var finalAvailableAtUtc = AssessmentWorkflowHelper.GetFinalSelfAssessmentAvailableAtUtc(sa);
+        var finalAvailableNow = sa.SubmittedAtUtc.HasValue
+                                && finalAvailableAtUtc.HasValue
+                                && DateTime.UtcNow >= finalAvailableAtUtc.Value
+                                && !sa.FinalSelfSubmittedAtUtc.HasValue
+                                && sa.Status != AssessmentStatus.Completed
+                                && sa.Status != AssessmentStatus.FinalSentToStudent;
 
         return new Item
         {
@@ -165,6 +200,10 @@ public class StudentDashboardVm
             SubmittedAtUtc     = sa.SubmittedAtUtc,
             ProposedMeetingUtc = sa.ProposedMeetingUtc,
             AdvisorName        = $"{sa.AssessmentGroup?.Advisor?.FirstName} {sa.AssessmentGroup?.Advisor?.LastName}".Trim(),
+            FinalSelfSubmittedAtUtc   = sa.FinalSelfSubmittedAtUtc,
+            FinalAssessmentAvailableAtUtc = finalAvailableAtUtc,
+            FinalSelfAssessmentAvailable = finalAvailableNow,
+            FinalSelfAssessmentSubmitted = sa.FinalSelfSubmittedAtUtc.HasValue,
             FinalReleasedToStudent   = sa.FinalSentAtUtc.HasValue,
             TotalSkills              = ratings.Count,
             ScoredSkills             = sa.FinalSentAtUtc.HasValue ? ratings.Count(r => r.AdvisorScore.HasValue) : 0,

@@ -1,3 +1,4 @@
+using StudentAssessmentApp.Helpers;
 using StudentAssessmentApp.Models;
 
 namespace StudentAssessmentApp.ViewModels;
@@ -9,11 +10,16 @@ public class ReviewVm
     public string GroupName { get; set; } = default!;
     public int TargetMonths { get; set; } = 12;
     public DateTime? SubmittedAtUtc { get; set; }   // BUG FIX #1: was never populated
+    public DateTime? FinalSelfSubmittedAtUtc { get; set; }
 
     // ── Shared ────────────────────────────────────────────────────────────────
     public List<Row> Ratings { get; set; } = new();
     public bool IsInterim { get; set; } = false;
     public AssessmentStatus AssessmentStatus { get; set; }
+    public bool IsLocked => AssessmentStatus == StudentAssessmentApp.Models.AssessmentStatus.Completed
+                            || AssessmentStatus == StudentAssessmentApp.Models.AssessmentStatus.FinalSentToStudent
+                            || ReviewedAtUtc.HasValue;
+    public bool FinalSelfAssessmentSubmitted => FinalSelfSubmittedAtUtc.HasValue;
 
     // ── Final review (Step 3) ─────────────────────────────────────────────────
     public string? OverallComments { get; set; }
@@ -43,8 +49,17 @@ public class ReviewVm
         int Current,
         int Target,
         string? StudentNote,       // original self-rating note (set at submission time)
+        int? FinalSelfScore,
+        string? FinalReflectionNote,
         int? AdvisorScore,
-        int? InterimAdvisorScore);
+        int? InterimAdvisorScore)
+    {
+        public int? ProgressMade => FinalSelfScore.HasValue ? FinalSelfScore.Value - Current : null;
+        public int? GapToTarget => FinalSelfScore.HasValue
+            ? AssessmentWorkflowHelper.GetRemainingGapToTarget(Target, FinalSelfScore.Value)
+            : null;
+        public bool? TargetAchieved => FinalSelfScore.HasValue ? FinalSelfScore.Value >= Target : null;
+    }
 
     public record ProgressNoteItem(
         string Id,
@@ -71,6 +86,7 @@ public class ReviewVm
             GroupName            = sa.AssessmentGroup.Name,
             TargetMonths         = sa.AssessmentGroup.TargetMonths,
             SubmittedAtUtc       = sa.SubmittedAtUtc,  // BUG FIX #1
+            FinalSelfSubmittedAtUtc = sa.FinalSelfSubmittedAtUtc,
             AssessmentStatus     = sa.Status,
             InterimReviewedAtUtc = sa.InterimReviewedAtUtc,
             InterimSentAtUtc     = sa.InterimSentAtUtc,
@@ -82,6 +98,7 @@ public class ReviewVm
                       (r, s) => new Row(
                           r.SkillId, s.Name, s.Importance,
                           r.Current, r.Target, r.StudentNote,
+                          r.FinalSelfScore, r.FinalReflectionNote,
                           r.AdvisorScore, r.InterimAdvisorScore))
                 .ToList()
         };

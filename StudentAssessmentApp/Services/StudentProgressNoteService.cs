@@ -40,6 +40,9 @@ public class StudentProgressNoteService : IStudentProgressNoteService
         if (sa.Status == AssessmentStatus.Draft)
             throw new InvalidOperationException("Notes can only be added after the assessment is submitted.");
 
+        if (sa.FinalSelfSubmittedAtUtc.HasValue || sa.Status == AssessmentStatus.Completed || sa.Status == AssessmentStatus.FinalSentToStudent)
+            throw new InvalidOperationException("Progress notes can no longer be changed after the final self-assessment has been submitted.");
+
         // Validate optional skill belongs to the same group
         if (skillId != null)
         {
@@ -70,6 +73,11 @@ public class StudentProgressNoteService : IStudentProgressNoteService
 
         if (note.StudentAssessment.StudentId != studentId)
             throw new UnauthorizedAccessException("You do not own this note.");
+
+        if (note.StudentAssessment.FinalSelfSubmittedAtUtc.HasValue
+            || note.StudentAssessment.Status == AssessmentStatus.Completed
+            || note.StudentAssessment.Status == AssessmentStatus.FinalSentToStudent)
+            throw new InvalidOperationException("Progress notes can no longer be changed after the final self-assessment has been submitted.");
 
         note.IsDeleted = true;
         note.DateDeleted = DateTime.UtcNow;

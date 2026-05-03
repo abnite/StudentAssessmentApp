@@ -202,6 +202,28 @@
                                             <i class="fas fa-user-tie me-1"></i>@review.AdvisorName
                                         </small>
                                         <span class="badge review-status-badge">@review.StatusLabel</span>
+                                        @if (review.CanStartFinalSelfAssessment)
+                                        {
+                                            <div class="final-self-notice mt-2">
+                                                <i class="fas fa-flag-checkered text-warning me-1"></i>
+                                                <strong>Final self-assessment is ready.</strong>
+                                                Complete it now so your advisor can begin the final review.
+                                            </div>
+                                        }
+                                        else if (!review.FinalSelfAssessmentSubmitted && review.FinalAssessmentAvailableAtUtc.HasValue)
+                                        {
+                                            <div class="final-self-notice mt-2">
+                                                <i class="fas fa-calendar-check text-muted me-1"></i>
+                                                Final self-assessment opens @review.FinalAssessmentAvailableAtUtc?.ToString("MMM d")
+                                            </div>
+                                        }
+                                        @if (review.FinalSelfAssessmentSubmitted && review.FinalSelfSubmittedAtUtc.HasValue)
+                                        {
+                                            <div class="final-self-notice mt-2">
+                                                <i class="fas fa-paper-plane text-success me-1"></i>
+                                                Final self-assessment submitted @review.FinalSelfSubmittedAtUtc?.ToString("MMM d")
+                                            </div>
+                                        }
                                         @if (review.Status == StudentAssessmentApp.Models.AssessmentStatus.Completed)
                                         {
                                             <div class="release-pending-notice mt-1">
@@ -239,7 +261,24 @@
                                                 <i class="fas fa-eye me-1"></i>View Interim
                                             </a>
                                         }
+                                        @if (review.CanStartFinalSelfAssessment)
+                                        {
+                                            <a asp-controller="StudentAssessments" asp-action="FinalAssess"
+                                               asp-route-id="@review.AssessmentId"
+                                               class="btn btn-sm btn-warning mb-1 d-block">
+                                                <i class="fas fa-flag-checkered me-1"></i>Final Assessment
+                                            </a>
+                                        }
+                                        else if (review.CanViewComparison)
+                                        {
+                                            <a asp-controller="StudentAssessments" asp-action="Comparison"
+                                               asp-route-id="@review.AssessmentId"
+                                               class="btn btn-sm btn-outline-primary mb-1 d-block">
+                                                <i class="fas fa-balance-scale me-1"></i>Comparison
+                                            </a>
+                                        }
                                         <button type="button" class="btn btn-sm btn-outline-warning d-block"
+                                                @(review.CanAddProgressNotes ? null : "disabled")
                                                 onclick="showNoteModal('@review.AssessmentId', '@review.GroupName')">
                                             <i class="fas fa-plus me-1"></i>Add Note
                                         </button>

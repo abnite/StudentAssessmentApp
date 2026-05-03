@@ -6,8 +6,10 @@ public interface IStudentAssessmentService
 {
     Task<string> EnsureStudentAssessmentAsync(string studentId, string groupId);
     Task<StudentAssessment?> GetAsync(string studentAssessmentId);
-    Task UpsertRatingAsync(string studentAssessmentId, string skillId, int current, int target, string? note);
-    Task SubmitAsync(string studentAssessmentId);
+    Task UpsertRatingAsync(string studentAssessmentId, string studentId, string skillId, int current, int target, string? note);
+    Task SubmitAsync(string studentAssessmentId, string studentId);
+    Task UpsertFinalSelfRatingAsync(string studentAssessmentId, string studentId, string skillId, int finalScore, string? reflectionNote);
+    Task SubmitFinalSelfAssessmentAsync(string studentAssessmentId, string studentId);
     Task<IReadOnlyList<StudentAssessment>> ListPendingForAdvisorAsync(string advisorId);
 
     /// <summary>

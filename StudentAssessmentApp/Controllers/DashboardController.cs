@@ -10,7 +10,7 @@ using StudentAssessmentApp.ViewModels;
 
 namespace StudentAssessmentApp.Controllers;
 
- [Authorize(Roles="Advisor,Admin")]
+[Authorize(Roles = "Advisor,Admin")]
 public class DashboardController : Controller
 {
     private readonly IAssessmentGroupService _groups;
@@ -21,11 +21,11 @@ public class DashboardController : Controller
     public DashboardController(IAssessmentGroupService groups, IStudentAssessmentService assessments,
         UserManager<ApplicationUser> users, StudentAssesmentDbContext db)
     {
-        _groups = groups; 
-        _assessments = assessments; 
-        _users = users; 
+        _groups = groups;
+        _assessments = assessments;
+        _users = users;
         _db = db;
-        
+
     }
 
     [HttpGet]
@@ -33,14 +33,14 @@ public class DashboardController : Controller
     {
         var user = await _users.GetUserAsync(User);
         //var isAdmin = User.IsInRole("Admin");
-        
-        var isAdmin   = await _users.IsInRoleAsync(user, "Admin");
-        
+
+        var isAdmin = await _users.IsInRoleAsync(user, "Admin");
+
         var advisorId = _users.GetUserId(User);
         var isAdvisor = await _users.IsInRoleAsync(user, "Advisor");
         // var groups = await _groups.ListAdvisorGroupsAsync(advisorId);
         //var pending = await _assessments.ListPendingForAdvisorAsync(advisorId);
-        
+
         // Groups — capped at 100 for the dashboard overview; full list available via Groups page
         IEnumerable<AssessmentGroup> groups = isAdmin
             ? await _db.AssessmentGroups
@@ -56,64 +56,70 @@ public class DashboardController : Controller
                 .Take(100)
                 .ToListAsync();
 
-        // Pending reviews — capped at 100 for the dashboard overview
+        // Pending/completed statuses for accurate totals
         var pendingStatuses = new[]
         {
             AssessmentStatus.Submitted,
             AssessmentStatus.InterimInProgress,
             AssessmentStatus.InterimCompleted,
             AssessmentStatus.InterimSentToStudent,
+            AssessmentStatus.FinalSelfAssessmentSubmitted,
             AssessmentStatus.FinalInProgress
         };
 
-        IEnumerable<StudentAssessment> pending = isAdmin
-            ? await _db.StudentAssessments
-                .AsNoTracking()
-                .Include(sa => sa.AssessmentGroup)
-                .Include(sa => sa.Student)
-                .Where(sa => sa.IsDeleted != true && pendingStatuses.Contains(sa.Status))
-                .OrderBy(sa => sa.SubmittedAtUtc)
-                .Take(100)
-                .ToListAsync()
-            : await _db.StudentAssessments
-                .AsNoTracking()
-                .Include(sa => sa.AssessmentGroup)
-                .Include(sa => sa.Student)
-                .Where(sa => sa.IsDeleted != true &&
-                             sa.AssessmentGroup.AdvisorId == user.Id &&
-                             pendingStatuses.Contains(sa.Status))
-                .OrderBy(sa => sa.SubmittedAtUtc)
-                .Take(100)
-                .ToListAsync();
+        var completedStatuses = new[]
+        {
+            AssessmentStatus.Completed,
+            AssessmentStatus.FinalSentToStudent
+        };
 
+        // Base query scoped by role
+        IQueryable<StudentAssessment> baseQ = isAdmin
+            ? _db.StudentAssessments.Where(sa => sa.IsDeleted != true)
+            : _db.StudentAssessments.Where(sa => sa.IsDeleted != true &&
+                                                  sa.AssessmentGroup.AdvisorId == user.Id);
+
+        // Accurate counts direct from DB — not limited by Take()
+        var totalPending = await baseQ.CountAsync(sa => pendingStatuses.Contains(sa.Status));
+        var totalCompleted = await baseQ.CountAsync(sa => completedStatuses.Contains(sa.Status));
+
+        // Top 5 pending for the dashboard list (still capped for performance)
+        var pending = await baseQ
+            .AsNoTracking()
+            .Include(sa => sa.AssessmentGroup)
+            .Include(sa => sa.Student)
+            .Where(sa => pendingStatuses.Contains(sa.Status))
+            .OrderBy(sa => sa.FinalSelfSubmittedAtUtc ?? sa.SubmittedAtUtc)
+            .Take(5)
+            .ToListAsync();
 
         // top 5 by default
-        var vm = DashboardVm.From(groups, pending, take: 5);
+        var vm = DashboardVm.From(groups, pending, totalPending, totalCompleted, take: 5);
         return View(vm);
     }
 
     // OPTIONAL: “View all groups” page target for the button
-   /* [HttpGet]
-     public async Task<IActionResult> Groups()
-     {
-         var advisorId = _users.GetUserId(User)!;
-         var groups = await _groups.ListAdvisorGroupsAsync(advisorId);
-         return View(groups.OrderByDescending(g => g.DateAdded ?? DateTime.MinValue).ToList());
-     }*/
-   
+    /* [HttpGet]
+      public async Task<IActionResult> Groups()
+      {
+          var advisorId = _users.GetUserId(User)!;
+          var groups = await _groups.ListAdvisorGroupsAsync(advisorId);
+          return View(groups.OrderByDescending(g => g.DateAdded ?? DateTime.MinValue).ToList());
+      }*/
+
 
     [HttpGet]
     public async Task<IActionResult> Groups(int page = 1)
     {
         const int pageSize = 20;
         var user = await _users.GetUserAsync(User);
-        
-        var isAdmin   = await _users.IsInRoleAsync(user, "Admin");
-        
+
+        var isAdmin = await _users.IsInRoleAsync(user, "Admin");
+
         var advisorId = _users.GetUserId(User);
         var isAdvisor = await _users.IsInRoleAsync(user, "Advisor");
-     //   var isAdmin = User.IsInRole("Admin");
-       // var advisorId = _users.GetUserId(User);
+        //   var isAdmin = User.IsInRole("Admin");
+        // var advisorId = _users.GetUserId(User);
 
         // Base query depends on role
         IQueryable<AssessmentGroup> baseQ = _db.AssessmentGroups.AsNoTracking()
@@ -157,16 +163,22 @@ public class DashboardController : Controller
             {
                 GroupId = g.Key,
                 Submitted = g.Count(sa =>
-                    sa.Status == AssessmentStatus.Submitted || sa.Status == AssessmentStatus.UnderReview),
-                Completed = g.Count(sa => sa.Status == AssessmentStatus.Completed)
+                    sa.Status == AssessmentStatus.Submitted
+                    || sa.Status == AssessmentStatus.InterimInProgress
+                    || sa.Status == AssessmentStatus.InterimCompleted
+                    || sa.Status == AssessmentStatus.InterimSentToStudent
+                    || sa.Status == AssessmentStatus.FinalSelfAssessmentSubmitted
+                    || sa.Status == AssessmentStatus.FinalInProgress),
+                Completed = g.Count(sa => sa.Status == AssessmentStatus.Completed
+                                       || sa.Status == AssessmentStatus.FinalSentToStudent)
             })
             .ToListAsync();
         var submittedMap = assessments.ToDictionary(x => x.GroupId, x => x.Submitted);
         var completedMap = assessments.ToDictionary(x => x.GroupId, x => x.Completed);
-        
+
         var groupsStatsQuery = _db.AssessmentGroups
             .Where(g => g.IsDeleted != true);
-        
+
         var activeGroups = await groupsStatsQuery.CountAsync(g => !g.IsArchived);
         var archivedGroups = await groupsStatsQuery.CountAsync(g => g.IsArchived);
 
@@ -186,10 +198,10 @@ public class DashboardController : Controller
                 InvitationsPending = inviteMapPending.TryGetValue(g.Id, out var ip) ? ip : 0,
                 SubmittedCount = submittedMap.TryGetValue(g.Id, out var sub) ? sub : 0,
                 CompletedCount = completedMap.TryGetValue(g.Id, out var comp) ? comp : 0,
-                HasJoinLink    = !string.IsNullOrEmpty(g.GroupJoinToken),
+                HasJoinLink = !string.IsNullOrEmpty(g.GroupJoinToken),
                 JoinLinkActive = !string.IsNullOrEmpty(g.GroupJoinToken) && g.JoinLinkEnabled,
 
-                
+
             }).ToList(),
 
             PageIndex = pageOfGroups.PageIndex,
@@ -206,9 +218,9 @@ public class DashboardController : Controller
     {
         const int pageSize = 20;
         var user = await _users.GetUserAsync(User);
-        
+
         var isAdmin = await _users.IsInRoleAsync(user, "Admin");
-        
+
         // Base query for archived groups
         IQueryable<AssessmentGroup> baseQ = _db.AssessmentGroups.AsNoTracking()
             .Where(g => g.IsDeleted != true && g.IsArchived);
@@ -251,8 +263,14 @@ public class DashboardController : Controller
             {
                 GroupId = g.Key,
                 Submitted = g.Count(sa =>
-                    sa.Status == AssessmentStatus.Submitted || sa.Status == AssessmentStatus.UnderReview),
-                Completed = g.Count(sa => sa.Status == AssessmentStatus.Completed)
+                    sa.Status == AssessmentStatus.Submitted
+                    || sa.Status == AssessmentStatus.InterimInProgress
+                    || sa.Status == AssessmentStatus.InterimCompleted
+                    || sa.Status == AssessmentStatus.InterimSentToStudent
+                    || sa.Status == AssessmentStatus.FinalSelfAssessmentSubmitted
+                    || sa.Status == AssessmentStatus.FinalInProgress),
+                Completed = g.Count(sa => sa.Status == AssessmentStatus.Completed
+                                       || sa.Status == AssessmentStatus.FinalSentToStudent)
             })
             .ToListAsync();
         var submittedMap = assessments.ToDictionary(x => x.GroupId, x => x.Submitted);
@@ -294,7 +312,7 @@ public class DashboardController : Controller
         {
             TempData["ErrorMessage"] = $"Error archiving group: {ex.Message}";
         }
-        
+
         return RedirectToAction(nameof(Groups));
     }
 
@@ -310,7 +328,7 @@ public class DashboardController : Controller
         {
             TempData["ErrorMessage"] = $"Error unarchiving group: {ex.Message}";
         }
-        
+
         return RedirectToAction(nameof(ArchivedGroups));
     }
 
@@ -333,10 +351,10 @@ public class DashboardController : Controller
         {
             TempData["ErrorMessage"] = $"Error deleting group: {ex.Message}";
         }
-        
+
         return RedirectToAction(nameof(Groups));
     }
-    
+
     // ──────────────────────────────────────────────────────────────
     // Generate (or regenerate) the join link for a group
     // POST /Dashboard/GenerateJoinLink
@@ -346,7 +364,7 @@ public class DashboardController : Controller
     {
         if (string.IsNullOrWhiteSpace(groupId)) return BadRequest();
 
-        var user  = await _users.GetUserAsync(User);
+        var user = await _users.GetUserAsync(User);
         var isAdmin = await _users.IsInRoleAsync(user!, "Admin");
 
         var group = await _db.AssessmentGroups
@@ -358,8 +376,8 @@ public class DashboardController : Controller
         if (!isAdmin && group.AdvisorId != user!.Id) return Forbid();
 
         // Generate a fresh GUID token, enable the link, and set a 30-day expiry
-        group.GroupJoinToken      = Guid.NewGuid().ToString("N"); // compact 32-char token
-        group.JoinLinkEnabled     = true;
+        group.GroupJoinToken = Guid.NewGuid().ToString("N"); // compact 32-char token
+        group.JoinLinkEnabled = true;
         group.JoinLinkExpiresAtUtc = DateTime.UtcNow.AddDays(30);
 
         await _db.SaveChangesAsync();
@@ -368,9 +386,9 @@ public class DashboardController : Controller
         var joinUrl = Url.Action("JoinGroup", "Invitations",
             new { token = group.GroupJoinToken }, Request.Scheme);
 
-        TempData["JoinLinkUrl"]     = joinUrl;
+        TempData["JoinLinkUrl"] = joinUrl;
         TempData["JoinLinkGroupId"] = groupId;
-        TempData["SuccessMessage"]  = "Join link generated. Share it with your students.";
+        TempData["SuccessMessage"] = "Join link generated. Share it with your students.";
 
         // Return to whatever page called this — typically the Group detail/confirmation page
         return RedirectToAction(nameof(GroupDetail), new { id = groupId });
@@ -385,7 +403,7 @@ public class DashboardController : Controller
     {
         if (string.IsNullOrWhiteSpace(groupId)) return BadRequest();
 
-        var user    = await _users.GetUserAsync(User);
+        var user = await _users.GetUserAsync(User);
         var isAdmin = await _users.IsInRoleAsync(user!, "Admin");
 
         var group = await _db.AssessmentGroups
@@ -410,7 +428,7 @@ public class DashboardController : Controller
     {
         if (string.IsNullOrWhiteSpace(id)) return BadRequest();
 
-        var user    = await _users.GetUserAsync(User);
+        var user = await _users.GetUserAsync(User);
         var isAdmin = await _users.IsInRoleAsync(user!, "Admin");
 
         var group = await _db.AssessmentGroups
@@ -432,13 +450,13 @@ public class DashboardController : Controller
 
         var vm = new GroupDetailVm
         {
-            GroupId              = group.Id,
-            GroupName            = group.Name,
-            IsArchived           = group.IsArchived,
-            JoinLinkEnabled      = group.JoinLinkEnabled,
+            GroupId = group.Id,
+            GroupName = group.Name,
+            IsArchived = group.IsArchived,
+            JoinLinkEnabled = group.JoinLinkEnabled,
             JoinLinkExpiresAtUtc = group.JoinLinkExpiresAtUtc,
-            JoinUrl              = joinUrl,
-            JoinedStudentCount   = joinedCount,
+            JoinUrl = joinUrl,
+            JoinedStudentCount = joinedCount,
             // Pass the TempData url through if we just generated it
             FlashJoinUrl = TempData["JoinLinkUrl"] as string
         };
@@ -447,4 +465,3 @@ public class DashboardController : Controller
     }
 
 }
-

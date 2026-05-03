@@ -1,0 +1,323 @@
+@model StudentAssessmentApp.ViewModels.AssessmentComparisonVm
+
+@{
+    ViewData["Title"] = "Assessment Comparison";
+    Layout = "_BackendLayout";
+}
+
+<div class="page-header">
+    <h1 class="page-title">@Model.GroupName - Progress Comparison</h1>
+    <div class="page-breadcrumb">
+        <span class="breadcrumb-item">
+            <a asp-controller="StudentDashboard" asp-action="Index">Dashboard</a>
+        </span>
+        <i class="fas fa-chevron-right"></i>
+        <span class="breadcrumb-item active">Comparison</span>
+    </div>
+</div>
+
+@if (TempData["FinalSubmitted"] != null)
+{
+    <div class="alert alert-success alert-dismissible fade show">
+        <i class="fas fa-check-circle me-2"></i>
+        Your final self-assessment has been submitted. Your advisor can now begin the final review.
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+}
+@if (TempData["ErrorMessage"] != null)
+{
+    <div class="alert alert-danger alert-dismissible fade show">
+        <i class="fas fa-exclamation-triangle me-2"></i>@TempData["ErrorMessage"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+}
+
+<div class="comparison-hero mb-4">
+    <div class="row align-items-center g-3">
+        <div class="col-lg-8">
+            <h2 class="mb-2">@Model.GroupName</h2>
+            <p class="mb-0 opacity-90">
+                Compare your starting point, target, and final self-assessment for each skill.
+            </p>
+        </div>
+        <div class="col-lg-4 text-lg-end">
+            @if (Model.FinalResultsReleased)
+            {
+                <span class="hero-pill hero-pill--complete">
+                    <i class="fas fa-check-double me-2"></i>Final Results Released
+                </span>
+            }
+            else if (Model.ReviewedAtUtc.HasValue)
+            {
+                <span class="hero-pill hero-pill--locked">
+                    <i class="fas fa-lock me-2"></i>Advisor Review Completed
+                </span>
+            }
+            else if (Model.FinalSelfAssessmentSubmitted)
+            {
+                <span class="hero-pill hero-pill--submitted">
+                    <i class="fas fa-paper-plane me-2"></i>Awaiting Advisor Review
+                </span>
+            }
+            else if (Model.FinalSelfAssessmentOpenNow)
+            {
+                <span class="hero-pill hero-pill--ready">
+                    <i class="fas fa-flag-checkered me-2"></i>Final Self-Assessment Ready
+                </span>
+            }
+            else
+            {
+                <span class="hero-pill hero-pill--waiting">
+                    <i class="fas fa-hourglass-half me-2"></i>Assessment Period In Progress
+                </span>
+            }
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="metric-card">
+            <span class="metric-label">Initial Submitted</span>
+            <span class="metric-value">@(Model.InitialSubmittedAtUtc?.ToString("MMM d, yyyy") ?? "Not submitted")</span>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="metric-card">
+            <span class="metric-label">Final Window Opens</span>
+            <span class="metric-value">@(Model.FinalAssessmentAvailableAtUtc?.ToString("MMM d, yyyy") ?? "TBD")</span>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="metric-card">
+            <span class="metric-label">Targets Achieved</span>
+            <span class="metric-value">@Model.TargetAchievedCount / @Model.Ratings.Count</span>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="metric-card">
+            <span class="metric-label">Average Progress</span>
+            <span class="metric-value">@(Model.AverageProgress?.ToString("0.0") ?? "-")</span>
+        </div>
+    </div>
+</div>
+
+@if (!Model.FinalSelfAssessmentSubmitted)
+{
+    <div class="alert alert-info mb-4">
+        <i class="fas fa-info-circle me-2"></i>
+        @if (Model.FinalSelfAssessmentOpenNow)
+        {
+            <span>Your final self-assessment is ready. Complete it now to unlock the advisor's final review.</span>
+        }
+        else
+        {
+            <span>Your final self-assessment will become available on <strong>@Model.FinalAssessmentAvailableAtUtc?.ToString("MMMM d, yyyy 'at' HH:mm 'UTC'")</strong>, based on your assessment group's shared timeline.</span>
+        }
+    </div>
+}
+
+<div class="action-strip mb-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+        <div class="text-muted small">
+            <i class="fas fa-balance-scale me-1"></i>
+            Progress is calculated as <strong>final self score minus initial score</strong>. Remaining gap is <strong>how far you still are from your target</strong>, and it never goes below 0.
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            @if (Model.FinalSelfAssessmentOpenNow)
+            {
+                <a asp-action="FinalAssess" asp-route-id="@Model.StudentAssessmentId" class="btn btn-warning">
+                    <i class="fas fa-edit me-2"></i>Complete Final Self-Assessment
+                </a>
+            }
+            @if (Model.FinalResultsReleased)
+            {
+                <a asp-controller="Reviews" asp-action="ReadOnly" asp-route-id="@Model.StudentAssessmentId" class="btn btn-outline-success">
+                    <i class="fas fa-eye me-2"></i>View Final Results
+                </a>
+            }
+        </div>
+    </div>
+</div>
+
+<div class="card comparison-card">
+    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+            <i class="fas fa-table me-2 text-primary"></i>
+            <strong>Skill-by-Skill Comparison</strong>
+        </div>
+        @if (Model.FinalSelfSubmittedAtUtc.HasValue)
+        {
+            <small class="text-muted">Final self-assessment submitted @Model.FinalSelfSubmittedAtUtc.Value.ToString("MMM d, yyyy")</small>
+        }
+    </div>
+    <div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Skill</th>
+                    <th class="text-center">Initial</th>
+                    <th class="text-center">Target</th>
+                    <th class="text-center">Final Self</th>
+                    <th class="text-center">Progress</th>
+                    <th class="text-center">Remaining Gap</th>
+                    <th class="text-center">Status</th>
+                    @if (Model.FinalResultsReleased || Model.ReviewedAtUtc.HasValue)
+                    {
+                        <th class="text-center">Advisor Score</th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in Model.Ratings)
+                {
+                    var achieved = row.TargetAchieved == true;
+                    <tr>
+                        <td>
+                            <div class="fw-semibold">@row.SkillName</div>
+                            <small class="text-muted">@row.Importance</small>
+                            @if (!string.IsNullOrWhiteSpace(row.InitialNote) || !string.IsNullOrWhiteSpace(row.FinalReflectionNote))
+                            {
+                                <div class="mt-2">
+                                    @if (!string.IsNullOrWhiteSpace(row.InitialNote))
+                                    {
+                                        <div class="small text-muted"><strong>Initial:</strong> @row.InitialNote</div>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(row.FinalReflectionNote))
+                                    {
+                                        <div class="small text-muted"><strong>Final:</strong> @row.FinalReflectionNote</div>
+                                    }
+                                </div>
+                            }
+                        </td>
+                        <td class="text-center"><span class="badge bg-info text-white">@row.InitialScore / 5</span></td>
+                        <td class="text-center"><span class="badge bg-primary text-white">@row.TargetScore / 5</span></td>
+                        <td class="text-center">
+                            @if (row.FinalScore.HasValue)
+                            {
+                                <span class="badge bg-success">@row.FinalScore / 5</span>
+                            }
+                            else
+                            {
+                                <span class="text-muted">-</span>
+                            }
+                        </td>
+                        <td class="text-center">
+                            @if (row.ProgressMade.HasValue)
+                            {
+                                <span class="fw-semibold @(row.ProgressMade.Value >= 0 ? "text-success" : "text-danger")">
+                                    @(row.ProgressMade.Value >= 0 ? "+" : "")@row.ProgressMade
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="text-muted">-</span>
+                            }
+                        </td>
+                        <td class="text-center">
+                            @if (row.GapToTarget.HasValue)
+                            {
+                                <span class="fw-semibold @(row.GapToTarget.Value == 0 ? "text-success" : "text-warning")">@row.GapToTarget</span>
+                            }
+                            else
+                            {
+                                <span class="text-muted">-</span>
+                            }
+                        </td>
+                        <td class="text-center">
+                            @if (row.TargetAchieved.HasValue)
+                            {
+                                <span class="badge @(achieved ? "bg-success" : "bg-warning text-dark")">
+                                    @(achieved ? "Achieved" : "Below Target")
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-light text-dark">Pending</span>
+                            }
+                        </td>
+                        @if (Model.FinalResultsReleased || Model.ReviewedAtUtc.HasValue)
+                        {
+                            <td class="text-center">
+                                @if (row.AdvisorScore.HasValue)
+                                {
+                                    <span class="badge bg-dark">@row.AdvisorScore / 5</span>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">-</span>
+                                }
+                            </td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<style>
+    .comparison-hero {
+        background: linear-gradient(135deg, #0f766e 0%, #115e59 100%);
+        color: white;
+        border-radius: 22px;
+        padding: 1.75rem 2rem;
+        box-shadow: 0 18px 35px rgba(15, 118, 110, 0.24);
+    }
+
+    .hero-pill {
+        display: inline-flex;
+        align-items: center;
+        border-radius: 999px;
+        padding: 0.65rem 1rem;
+        font-weight: 700;
+        background: rgba(255, 255, 255, 0.18);
+    }
+
+    .hero-pill--ready {
+        background: rgba(254, 243, 199, 0.26);
+    }
+
+    .hero-pill--submitted,
+    .hero-pill--locked,
+    .hero-pill--complete {
+        background: rgba(220, 252, 231, 0.22);
+    }
+
+    .hero-pill--waiting {
+        background: rgba(219, 234, 254, 0.24);
+    }
+
+    .metric-card,
+    .comparison-card,
+    .action-strip {
+        background: white;
+        border-radius: 18px;
+        border: 1px solid var(--gray-200);
+        box-shadow: var(--shadow);
+    }
+
+    .metric-card {
+        padding: 1.2rem;
+        height: 100%;
+    }
+
+    .metric-label {
+        display: block;
+        color: var(--gray-500);
+        font-size: .8rem;
+        text-transform: uppercase;
+        letter-spacing: .04em;
+        margin-bottom: .35rem;
+    }
+
+    .metric-value {
+        font-size: 1.15rem;
+        font-weight: 700;
+        color: var(--gray-900);
+    }
+
+    .action-strip {
+        padding: 1rem 1.25rem;
+    }
+</style>

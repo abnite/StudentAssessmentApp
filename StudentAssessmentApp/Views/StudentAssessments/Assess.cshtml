@@ -2,7 +2,7 @@
 @model StudentAssessmentApp.ViewModels.StudentAssessmentVm
 
 @{
-    ViewData["Title"] = "Self Assessment";
+    ViewData["Title"] = "Initial Self-Assessment";
     Layout = "_BackendLayout";
     var total = Model?.Ratings?.Count ?? 0;
     // True if the server has saved at least one rating for this assessment.
@@ -12,7 +12,7 @@
 }
 
 <div class="page-header">
-    <h1 class="page-title">@Model.GroupName – Self Assessment</h1>
+    <h1 class="page-title">@Model.GroupName – Initial Self-Assessment</h1>
     <div class="page-breadcrumb">
         <span class="breadcrumb-item">
             <a asp-controller="StudentDashboard" asp-action="Index">Dashboard</a>
@@ -164,7 +164,7 @@
                         <div class="gap-indicator">
                             <span class="gap-label">Growth Gap:</span>
                             <span class="gap-value" id="gap_@i">
-                                @(rating.Target - rating.Current)
+                                @(Math.Max(rating.Target - rating.Current, 0))
                             </span>
                         </div>
                         <small class="text-muted">Skill @(i+1) of @total</small>
@@ -238,8 +238,8 @@
                             <strong>Before you submit:</strong>
                             <ul class="mb-0 mt-2 small">
                                 <li>Review your ratings for all @total skills</li>
-                                <li>Once submitted, you cannot make changes</li>
-                                <li>Your advisor will review and provide feedback</li>
+                                <li>Once submitted, your initial scores and targets become read-only</li>
+                                <li>You will complete a separate final self-assessment at the end of the assessment period</li>
                             </ul>
                         </div>
                     </div>
@@ -597,7 +597,7 @@
                 // Update gap
                 const current = document.querySelector(`input[data-rating="current"][data-index="${index}"]`).value;
                 const target = document.querySelector(`input[data-rating="target"][data-index="${index}"]`).value;
-                const gap = target - current;
+                const gap = Math.max(target - current, 0);
                 document.getElementById(`gap_${index}`).textContent = gap;
 
                 updateProgress();

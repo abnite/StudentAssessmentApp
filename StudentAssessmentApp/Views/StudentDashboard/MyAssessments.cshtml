@@ -112,6 +112,28 @@ else
                             </span>
                         }
 
+                        @if (item.CanStartFinalSelfAssessment)
+                        {
+                            <span class="info-chip" style="background:#fef3c7;color:#92400e;">
+                                <i class="fas fa-flag-checkered me-1"></i>
+                                Final self-assessment ready
+                            </span>
+                        }
+                        else if (!item.FinalSelfAssessmentSubmitted && item.FinalAssessmentAvailableAtUtc.HasValue)
+                        {
+                            <span class="info-chip" style="background:#f3f4f6;color:#374151;">
+                                <i class="fas fa-calendar-check me-1"></i>
+                                Final opens @item.FinalAssessmentAvailableAtUtc?.ToString("MMM d, yyyy")
+                            </span>
+                        }
+                        else if (item.FinalSelfAssessmentSubmitted && item.FinalSelfSubmittedAtUtc.HasValue)
+                        {
+                            <span class="info-chip" style="background:#dcfce7;color:#166534;">
+                                <i class="fas fa-paper-plane me-1"></i>
+                                Final submitted @item.FinalSelfSubmittedAtUtc?.ToString("MMM d")
+                            </span>
+                        }
+
                         @* Final results summary *@
                         @if (item.FinalReleasedToStudent && item.AllScored)
                         {
@@ -156,7 +178,23 @@ else
                                 <i class="fas fa-arrow-right me-1"></i>Continue Assessment
                             </a>
                         }
-                        else if (item.InterimReleasedToStudent)
+                        @if (item.CanStartFinalSelfAssessment)
+                        {
+                            <a asp-controller="StudentAssessments" asp-action="FinalAssess"
+                               asp-route-id="@item.AssessmentId"
+                               class="btn btn-sm btn-warning">
+                                <i class="fas fa-flag-checkered me-1"></i>Complete Final Self-Assessment
+                            </a>
+                        }
+                        @if (item.CanViewComparison)
+                        {
+                            <a asp-controller="StudentAssessments" asp-action="Comparison"
+                               asp-route-id="@item.AssessmentId"
+                               class="btn btn-sm btn-outline-primary">
+                                <i class="fas fa-balance-scale me-1"></i>View Comparison
+                            </a>
+                        }
+                        @if (item.InterimReleasedToStudent)
                         {
                             <a asp-controller="Reviews" asp-action="ReadOnly"
                                asp-route-id="@item.AssessmentId"
@@ -172,8 +210,7 @@ else
                                 <i class="fas fa-star me-1"></i>View Final Results
                             </a>
                         }
-                        @if (item.Status != AssessmentStatus.Draft &&
-                             item.Status != AssessmentStatus.FinalSentToStudent)
+                        @if (item.CanAddProgressNotes)
                         {
                             <button type="button"
                                     class="btn btn-sm btn-outline-warning"

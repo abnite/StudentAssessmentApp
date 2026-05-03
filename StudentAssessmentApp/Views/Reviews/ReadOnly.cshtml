@@ -4,11 +4,12 @@
 @{
     ViewData["Title"] = "Assessment Results";
     Layout = "_BackendLayout";
-    var finalFb   = Model.Ratings?.Any(r => r.AdvisorScore.HasValue) == true && Model.FinalSentAtUtc.HasValue;
+    var finalFb = Model.Ratings?.Any(r => r.AdvisorScore.HasValue) == true && Model.FinalSentAtUtc.HasValue;
     var interimFb = Model.Ratings?.Any(r => r.InterimAdvisorScore.HasValue) == true && Model.InterimSentAtUtc.HasValue;
-    var scoredCount    = Model.Ratings?.Count(r => r.AdvisorScore.HasValue) ?? 0;
-    var metCount       = Model.Ratings?.Count(r => r.AdvisorScore.HasValue && r.AdvisorScore >= r.Target) ?? 0;
-    var totalSkills    = Model.Ratings?.Count ?? 0;
+    var finalSelfSubmitted = Model.FinalSelfSubmittedAtUtc.HasValue;
+    var scoredCount = Model.Ratings?.Count(r => r.AdvisorScore.HasValue) ?? 0;
+    var metCount = Model.Ratings?.Count(r => r.AdvisorScore.HasValue && r.AdvisorScore >= r.Target) ?? 0;
+    var totalSkills = Model.Ratings?.Count ?? 0;
 }
 
 <div class="page-header">
@@ -31,6 +32,10 @@
                 {
                     <span class="ms-3"><i class="fas fa-calendar me-1"></i>Submitted @Model.SubmittedAtUtc.Value.ToString("MMM d, yyyy")</span>
                 }
+                @if (finalSelfSubmitted)
+                {
+                    <span class="ms-3"><i class="fas fa-flag-checkered me-1"></i>Final self-assessment @Model.FinalSelfSubmittedAtUtc?.ToString("MMM d, yyyy")</span>
+                }
             </p>
         </div>
         <div class="col-md-4 text-md-end">
@@ -38,6 +43,12 @@
             {
                 <span class="status-pill status-pill--complete">
                     <i class="fas fa-check-double me-2"></i>Final Results Released
+                </span>
+            }
+            else if (finalSelfSubmitted)
+            {
+                <span class="status-pill status-pill--pending">
+                    <i class="fas fa-paper-plane me-2"></i>Awaiting Final Review
                 </span>
             }
             else if (interimFb)
@@ -84,6 +95,7 @@
                             <th class="text-center">Your Target</th>
                             <th class="text-center">Interim Score</th>
                             <th class="text-center">vs Target</th>
+                            <th>Advisor Note</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -92,6 +104,7 @@
                             var vs = r.InterimAdvisorScore.HasValue
                                 ? (r.InterimAdvisorScore >= r.Target ? "on-track" : "needs-work")
                                 : "pending";
+                            var interimNote = Model.InterimPerSkillNotes?.GetValueOrDefault(r.SkillId);
                             <tr>
                                 <td><strong>@r.SkillName</strong></td>
                                 <td class="text-center"><span class="badge bg-info text-white">@r.Current / 5</span></td>
@@ -105,7 +118,8 @@
                                         }
                                         <span class="ms-1 fw-semibold">@r.InterimAdvisorScore/5</span>
                                     }
-                                    else { <span class="text-muted">—</span> }
+                                    else
+                                    { <span class="text-muted">—</span>}
                                 </td>
                                 <td class="text-center">
                                     @if (r.InterimAdvisorScore.HasValue)
@@ -115,6 +129,14 @@
                                             @(vs == "on-track" ? "On Track" : "Keep Going")
                                         </span>
                                     }
+                                </td>
+                                <td>
+                                    @if (!string.IsNullOrWhiteSpace(interimNote))
+                                    {
+                                        <small class="text-muted"><i class="fas fa-comment-dots me-1 text-info"></i>@interimNote</small>
+                                    }
+                                    else
+                                    { <small class="text-muted">—</small>}
                                 </td>
                             </tr>
                         }
@@ -181,10 +203,15 @@
                     <thead class="table-light">
                         <tr>
                             <th>Skill</th>
-                            <th class="text-center">Your Rating</th>
+                            <th class="text-center">Initial</th>
                             <th class="text-center">Your Target</th>
-                            @if (interimFb) { <th class="text-center">Interim</th> }
-                            <th class="text-center">Final Score</th>
+                            <th class="text-center">Final Self</th>
+                            @if (interimFb)
+                            {
+                                <th class="text-center">Interim</th>
+}
+                            <th class="text-center">Progress</th>
+                            <th class="text-center">Advisor Score</th>
                             <th class="text-center">Result</th>
                             <th>Advisor Note</th>
                         </tr>
@@ -197,14 +224,40 @@
                                 <td><strong>@r.SkillName</strong></td>
                                 <td class="text-center"><span class="badge bg-info text-white">@r.Current/5</span></td>
                                 <td class="text-center"><span class="badge bg-primary text-white">@r.Target/5</span></td>
+                                <td class="text-center">
+                                    @if (r.FinalSelfScore.HasValue)
+                                    {
+                                        <span class="badge bg-success">@r.FinalSelfScore/5</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">—</span>
+                                    }
+                                </td>
                                 @if (interimFb)
                                 {
                                     <td class="text-center">
-                                        @if (r.InterimAdvisorScore.HasValue) {
+                                        @if (r.InterimAdvisorScore.HasValue)
+                                        {
                                             <span class="badge bg-secondary">@r.InterimAdvisorScore/5</span>
-                                        } else { <span class="text-muted">—</span> }
+                                        }
+                                        else
+                                        { <span class="text-muted">—</span>}
                                     </td>
                                 }
+                                <td class="text-center">
+                                    @if (r.FinalSelfScore.HasValue)
+                                    {
+                                        var progress = r.FinalSelfScore.Value - r.Current;
+                                        <span class="fw-semibold @(progress >= 0 ? "text-success" : "text-danger")">
+                                            @(progress >= 0 ? "+" : "")@progress
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">—</span>
+                                    }
+                                </td>
                                 <td class="text-center">
                                     @if (r.AdvisorScore.HasValue)
                                     {
@@ -214,7 +267,8 @@
                                         }
                                         <span class="ms-1 fw-bold">@r.AdvisorScore/5</span>
                                     }
-                                    else { <span class="text-muted">—</span> }
+                                    else
+                                    { <span class="text-muted">—</span>}
                                 </td>
                                 <td class="text-center">
                                     @if (r.AdvisorScore.HasValue)
@@ -229,7 +283,70 @@
                                     @{
                                         var note = Model.PerSkillNotes?.GetValueOrDefault(r.SkillId);
                                     }
-                                    @if (!string.IsNullOrWhiteSpace(note)) { <small class="text-muted">@note</small> }
+                                    @if (!string.IsNullOrWhiteSpace(note))
+                                    {<small class="text-muted">@note</small>}
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+}
+else if (finalSelfSubmitted)
+{
+    <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <div>
+                <i class="fas fa-balance-scale me-2 text-primary"></i>
+                <strong>Final Self-Assessment Comparison</strong>
+            </div>
+            <small class="text-muted">Submitted @Model.FinalSelfSubmittedAtUtc!.Value.ToString("MMM d, yyyy")</small>
+        </div>
+        <div class="card-body">
+            <p class="text-muted">
+                Your advisor has not released final results yet. This view compares your initial score, target, and final self-assessment for each skill.
+            </p>
+            <div class="table-responsive">
+                <table class="table align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Skill</th>
+                            <th class="text-center">Initial</th>
+                            <th class="text-center">Target</th>
+                            <th class="text-center">Final Self</th>
+                            <th class="text-center">Progress</th>
+                            <th class="text-center">Remaining Gap</th>
+                            <th class="text-center">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in Model.Ratings!)
+                        {
+                            var progress = r.FinalSelfScore.HasValue ? r.FinalSelfScore.Value - r.Current : 0;
+                            var achieved = r.FinalSelfScore.HasValue && r.FinalSelfScore.Value >= r.Target;
+                            <tr>
+                                <td>
+                                    <strong>@r.SkillName</strong>
+                                    @if (!string.IsNullOrWhiteSpace(r.FinalReflectionNote))
+                                    {
+                                        <div class="small text-muted mt-1"><strong>Final:</strong> @r.FinalReflectionNote</div>
+                                    }
+                                </td>
+                                <td class="text-center"><span class="badge bg-info text-white">@r.Current/5</span></td>
+                                <td class="text-center"><span class="badge bg-primary text-white">@r.Target/5</span></td>
+                                <td class="text-center"><span class="badge bg-success">@r.FinalSelfScore/5</span></td>
+                                <td class="text-center">
+                                    <span class="fw-semibold @(progress >= 0 ? "text-success" : "text-danger")">
+                                        @(progress >= 0 ? "+" : "")@progress
+                                    </span>
+                                </td>
+                                <td class="text-center">@Math.Max(r.Target - r.FinalSelfScore!.Value, 0)</td>
+                                <td class="text-center">
+                                    <span class="badge @(achieved ? "bg-success" : "bg-warning text-dark")">
+                                        @(achieved ? "Achieved" : "Below Target")
+                                    </span>
                                 </td>
                             </tr>
                         }
@@ -251,7 +368,7 @@ else if (!interimFb)
 
 <!-- ── NOTES (Step 2.X) — both self-rating notes and mid-semester progress notes ── -->
 @{
-    var myRatingNotes   = Model.Ratings?.Where(r => !string.IsNullOrWhiteSpace(r.StudentNote)).ToList();
+    var myRatingNotes = Model.Ratings?.Where(r => !string.IsNullOrWhiteSpace(r.StudentNote)).ToList();
     var myProgressNotes = Model.ProgressNotes;
 }
 @if (myRatingNotes?.Any() == true || myProgressNotes?.Any() == true)
@@ -316,19 +433,95 @@ else if (!interimFb)
 </div>
 
 <style>
-    .status-hero { border-radius: 16px; padding: 1.5rem 2rem; color: white; margin-bottom: 0; }
-    .status-hero--complete { background: linear-gradient(135deg, #059669 0%, #047857 100%); }
-    .status-hero--interim  { background: linear-gradient(135deg, #0891b2 0%, #0e7490 100%); }
-    .status-hero--pending  { background: linear-gradient(135deg, #6b7280 0%, #4b5563 100%); }
-    .status-hero h2 { color: white; margin-bottom: .25rem; }
-    .status-pill { border-radius: 40px; padding: .4rem 1.1rem; font-size: .85rem; background: rgba(255,255,255,.2); display: inline-block; }
-    .result-card { border-radius: 14px; padding: 1.25rem; display: flex; align-items: center; gap: 1rem; color: white; box-shadow: 0 6px 20px rgba(0,0,0,.1); }
-    .result-card--scored { background: linear-gradient(135deg, #f59e0b, #d97706); }
-    .result-card--met    { background: linear-gradient(135deg, #10b981, #059669); }
-    .result-card--rate   { background: linear-gradient(135deg, #6366f1, #4f46e5); }
-    .result-icon { width:52px; height:52px; background:rgba(255,255,255,.2); border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:1.5rem; flex-shrink:0; }
-    .result-label { font-size:.8rem; text-transform:uppercase; letter-spacing:.5px; opacity:.9; display:block; }
-    .result-value { font-size:1.6rem; font-weight:700; display:block; }
-    .feedback-block { background: var(--gray-50, #f9fafb); border-left: 4px solid #10b981; padding: 1rem 1.25rem; border-radius: 0 8px 8px 0; }
-    .empty-results-state { text-align:center; padding:3rem 1rem; }
+    .status-hero {
+        border-radius: 16px;
+        padding: 1.5rem 2rem;
+        color: white;
+        margin-bottom: 0;
+    }
+
+    .status-hero--complete {
+        background: linear-gradient(135deg, #059669 0%, #047857 100%);
+    }
+
+    .status-hero--interim {
+        background: linear-gradient(135deg, #0891b2 0%, #0e7490 100%);
+    }
+
+    .status-hero--pending {
+        background: linear-gradient(135deg, #6b7280 0%, #4b5563 100%);
+    }
+
+    .status-hero h2 {
+        color: white;
+        margin-bottom: .25rem;
+    }
+
+    .status-pill {
+        border-radius: 40px;
+        padding: .4rem 1.1rem;
+        font-size: .85rem;
+        background: rgba(255,255,255,.2);
+        display: inline-block;
+    }
+
+    .result-card {
+        border-radius: 14px;
+        padding: 1.25rem;
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        color: white;
+        box-shadow: 0 6px 20px rgba(0,0,0,.1);
+    }
+
+    .result-card--scored {
+        background: linear-gradient(135deg, #f59e0b, #d97706);
+    }
+
+    .result-card--met {
+        background: linear-gradient(135deg, #10b981, #059669);
+    }
+
+    .result-card--rate {
+        background: linear-gradient(135deg, #6366f1, #4f46e5);
+    }
+
+    .result-icon {
+        width: 52px;
+        height: 52px;
+        background: rgba(255,255,255,.2);
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.5rem;
+        flex-shrink: 0;
+    }
+
+    .result-label {
+        font-size: .8rem;
+        text-transform: uppercase;
+        letter-spacing: .5px;
+        opacity: .9;
+        display: block;
+    }
+
+    .result-value {
+        font-size: 1.6rem;
+        font-weight: 700;
+        display: block;
+    }
+
+    .feedback-block {
+        background: var(--gray-50, #f9fafb);
+        border-left: 4px solid #10b981;
+        padding: 1rem 1.25rem;
+        border-radius: 0 8px 8px 0;
+    }
+
+    .empty-results-state {
+        text-align: center;
+        padding: 3rem 1rem;
+    }
 </style>

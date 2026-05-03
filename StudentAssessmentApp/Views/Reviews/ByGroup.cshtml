@@ -21,8 +21,7 @@
 
     // Statuses where a final review can be started or edited
     var finalEligible = new[] {
-        "Submitted", "InterimInProgress", "InterimCompleted", "InterimSentToStudent",
-        "FinalInProgress", "Completed"
+        "FinalSelfAssessmentSubmitted", "FinalInProgress", "Completed"
     };
 }
 
@@ -56,6 +55,7 @@
             <span class="legend-pill pill-submitted">Submitted</span>
             <span class="legend-pill pill-interim">Interim in progress</span>
             <span class="legend-pill pill-interim-sent">Interim sent</span>
+            <span class="legend-pill pill-final">Final self submitted</span>
             <span class="legend-pill pill-final">Final in progress</span>
             <span class="legend-pill pill-completed">Completed</span>
             <span class="legend-pill pill-released">Results released</span>
@@ -107,10 +107,11 @@
                                     <td>
                                         @{
                                             var (pillClass, pillLabel) = r.Status switch {
-                                                "Submitted"            => ("pill-submitted",    "Submitted"),
+                                                "Submitted"            => ("pill-submitted",    "Initial submitted"),
                                                 "InterimInProgress"    => ("pill-interim",      "Interim started"),
                                                 "InterimCompleted"     => ("pill-interim",      "Interim ready"),
                                                 "InterimSentToStudent" => ("pill-interim-sent", "Interim sent"),
+                                                "FinalSelfAssessmentSubmitted" => ("pill-final", "Final self submitted"),
                                                 "FinalInProgress"      => ("pill-final",        "Final in progress"),
                                                 "Completed"            => ("pill-completed",    "Completed"),
                                                 "FinalSentToStudent"   => ("pill-released",     "Results released"),

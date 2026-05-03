@@ -488,6 +488,9 @@ namespace StudentAssessmentApp.Migrations
                     b.Property<string>("DeletedById")
                         .HasColumnType("nvarchar(450)");
 
+                    b.Property<DateTime?>("FinalSelfSubmittedAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime?>("FinalSentAtUtc")
                         .HasColumnType("datetime2");
 
@@ -602,6 +605,13 @@ namespace StudentAssessmentApp.Migrations
 
                     b.Property<string>("DeletedById")
                         .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("FinalReflectionNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int?>("FinalSelfScore")
+                        .HasColumnType("int");
 
                     b.Property<int?>("InterimAdvisorScore")
                         .HasColumnType("int");

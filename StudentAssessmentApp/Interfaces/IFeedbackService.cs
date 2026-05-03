@@ -21,7 +21,7 @@ public interface IFeedbackService
     /// Step 4 – Advisor marks the final review complete.
     /// Sets status to Completed and stamps ReviewedAtUtc.
     /// </summary>
-    Task CompleteReviewAsync(string studentAssessmentId);
+    Task CompleteReviewAsync(string studentAssessmentId, string advisorId);
 
     /// <summary>
     /// Explicitly publishes/releases final results to the student.

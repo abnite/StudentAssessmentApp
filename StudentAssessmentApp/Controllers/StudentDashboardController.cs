@@ -88,30 +88,7 @@ public class StudentDashboardController : Controller
             Page        = page,
             PageSize    = pageSize,
             TotalCount  = total,
-            Items       = items.Select(sa =>
-            {
-                var ratings   = sa.Ratings?.ToList() ?? new();
-                var finalFb   = sa.Feedbacks?.FirstOrDefault(f => f.Stage == FeedbackStage.Final   && f.IsDeleted != true);
-                var interimFb = sa.Feedbacks?.FirstOrDefault(f => f.Stage == FeedbackStage.Interim && f.IsDeleted != true);
-                return new StudentDashboardVm.Item
-                {
-                    AssessmentId             = sa.Id,
-                    GroupId                  = sa.AssessmentGroupId,
-                    GroupName                = sa.AssessmentGroup?.Name ?? "Assessment",
-                    Status                   = sa.Status,
-                    SubmittedAtUtc           = sa.SubmittedAtUtc,
-                    AdvisorName              = $"{sa.AssessmentGroup?.Advisor?.FirstName} {sa.AssessmentGroup?.Advisor?.LastName}".Trim(),
-                    FinalReleasedToStudent   = sa.FinalSentAtUtc.HasValue,
-                    TotalSkills              = ratings.Count,
-                    ScoredSkills             = sa.FinalSentAtUtc.HasValue ? ratings.Count(r => r.AdvisorScore.HasValue) : 0,
-                    MetTargetCount           = sa.FinalSentAtUtc.HasValue
-                                               ? ratings.Count(r => r.AdvisorScore.HasValue && r.AdvisorScore.Value >= r.Target) : 0,
-                    InterimReleasedToStudent = sa.InterimSentAtUtc.HasValue,
-                    InterimSentAtUtc         = sa.InterimSentAtUtc,
-                    InterimScoredSkills      = sa.InterimSentAtUtc.HasValue ? ratings.Count(r => r.InterimAdvisorScore.HasValue) : 0,
-                    ProgressNoteCount        = sa.ProgressNotes?.Count(n => n.IsDeleted != true) ?? 0
-                };
-            }).ToList()
+            Items       = items.Select(StudentDashboardVm.ToItem).ToList()
         };
 
         return View(vm);

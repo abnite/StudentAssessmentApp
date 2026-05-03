@@ -8,22 +8,26 @@
     int page = paged.PageIndex;
     int totalPages = paged.TotalPages;
     int total = paged.TotalItems;
+    // Use pre-computed VM totals (accurate across all pages, not just current page)
+    int vmTotalAll = Model.TotalAll > 0 ? Model.TotalAll : paged.TotalItems;
+    int vmTotalPending = Model.TotalPending;
+    int vmTotalCompleted = Model.TotalCompleted;
 
     // Build pagination window
     Func<int, IEnumerable<int>> window = (current) =>
     {
         var pages = new List<int>();
         int max = totalPages;
-        if (max <= 9) { for (int i=1;i<=max;i++) pages.Add(i); return pages; }
+        if (max <= 9) { for (int i = 1; i <= max; i++) pages.Add(i); return pages; }
 
-        pages.AddRange(new[]{1,2,3,4,5});
+        pages.AddRange(new[] { 1, 2, 3, 4, 5 });
         if (current > 7) pages.Add(-1);
         var start = Math.Max(6, current - 1);
-        var end   = Math.Min(max - 5, current + 1);
+        var end = Math.Min(max - 5, current + 1);
         for (int i = start; i <= end; i++) pages.Add(i);
         if (current < max - 6) pages.Add(-1);
-        pages.AddRange(new[]{max-2,max-1,max});
-        return pages.Distinct().Where(i => i>=1 && i<=max).ToList();
+        pages.AddRange(new[] { max - 2, max - 1, max });
+        return pages.Distinct().Where(i => i >= 1 && i <= max).ToList();
     };
 }
 
@@ -47,11 +51,11 @@
             </div>
             <div class="stat-details">
                 <span class="stat-label">Total Reviews</span>
-                <span class="stat-value">@total</span>
+                <span class="stat-value">@vmTotalAll</span>
             </div>
         </div>
     </div>
-    
+
     <div class="col-md-4">
         <div class="stat-card bg-warning">
             <div class="stat-icon">
@@ -59,11 +63,11 @@
             </div>
             <div class="stat-details">
                 <span class="stat-label">Pending</span>
-                <span class="stat-value">@paged.Count(x => new[]{"Submitted","InterimInProgress","InterimCompleted","InterimSentToStudent","FinalInProgress"}.Contains(x.Status))</span>
+                <span class="stat-value">@vmTotalPending</span>
             </div>
         </div>
     </div>
-    
+
     <div class="col-md-4">
         <div class="stat-card bg-success">
             <div class="stat-icon">
@@ -71,7 +75,7 @@
             </div>
             <div class="stat-details">
                 <span class="stat-label">Completed</span>
-                <span class="stat-value">@paged.Count(x => x.Status == "Completed" || x.Status == "FinalSentToStudent")</span>
+                <span class="stat-value">@vmTotalCompleted</span>
             </div>
         </div>
     </div>
@@ -87,8 +91,8 @@
                 </a>
                 <a asp-action="AllPending" class="btn btn-outline-primary @(Model.ShowPendingOnly ? "active" : "")">
                     <i class="fas fa-clock me-2"></i>Pending
-                    @{var pendingCount2 = paged.Count(x => new[]{"Submitted","InterimInProgress","InterimCompleted","InterimSentToStudent","FinalInProgress"}.Contains(x.Status));}
-                    @if (pendingCount2 > 0) { <span class="badge bg-warning ms-2">@pendingCount2</span> }
+                    @if (vmTotalPending > 0)
+                    {<span class="badge bg-warning ms-2">@vmTotalPending</span>}
                 </a>
             </div>
         </div>
@@ -165,15 +169,16 @@
                                     @{
                                         var (statusBadgeClass, statusBadgeLabel) = review.Status switch
                                         {
-                                            "Draft"                => ("badge-draft",     "Draft"),
-                                            "Submitted"            => ("badge-submitted",  "Submitted"),
-                                            "InterimInProgress"    => ("badge-interim",    "Interim Started"),
-                                            "InterimCompleted"     => ("badge-interim",    "Interim Ready"),
-                                            "InterimSentToStudent" => ("badge-interim-sent","Interim Sent"),
-                                            "FinalInProgress"      => ("badge-final",      "Final In Progress"),
-                                            "Completed"            => ("badge-completed",  "Awaiting Release"),
-                                            "FinalSentToStudent"   => ("badge-released",   "Results Released"),
-                                            _                      => ("badge-secondary",  review.Status)
+                                            "Draft" => ("badge-draft", "Draft"),
+                                            "Submitted" => ("badge-submitted", "Initial Submitted"),
+                                            "InterimInProgress" => ("badge-interim", "Interim Started"),
+                                            "InterimCompleted" => ("badge-interim", "Interim Ready"),
+                                            "InterimSentToStudent" => ("badge-interim-sent", "Interim Sent"),
+                                            "FinalSelfAssessmentSubmitted" => ("badge-submitted", "Final Self Submitted"),
+                                            "FinalInProgress" => ("badge-final", "Final In Progress"),
+                                            "Completed" => ("badge-completed", "Awaiting Release"),
+                                            "FinalSentToStudent" => ("badge-released", "Results Released"),
+                                            _ => ("badge-secondary", review.Status)
                                         };
                                     }
                                     <span class="status-badge @statusBadgeClass">@statusBadgeLabel</span>
@@ -204,10 +209,10 @@
                                 <td class="text-end">
                                     @{
                                         // Statuses where interim review is still possible (before final starts)
-                                        var canInterim  = new[]{"Submitted","InterimInProgress","InterimCompleted","InterimSentToStudent"}.Contains(review.Status);
+                                        var canInterim = new[] { "Submitted", "InterimInProgress", "InterimCompleted", "InterimSentToStudent" }.Contains(review.Status);
                                         // Statuses where final review is in progress or can be started
-                                        var canFinal    = new[]{"Submitted","InterimInProgress","InterimCompleted","InterimSentToStudent","FinalInProgress","Completed"}.Contains(review.Status);
-                                        var isReleased  = review.Status == "FinalSentToStudent";
+                                        var canFinal = new[] { "FinalSelfAssessmentSubmitted", "FinalInProgress", "Completed" }.Contains(review.Status);
+                                        var isReleased = review.Status == "FinalSentToStudent";
                                     }
                                     <div class="d-flex gap-1 justify-content-end flex-wrap">
                                         @if (canInterim)
@@ -259,7 +264,7 @@
                             <i class="fas fa-chevron-left"></i>
                         </a>
                     </li>
-                    
+
                     @foreach (var p in window(page))
                     {
                         if (p == -1)
@@ -275,7 +280,7 @@
                             </li>
                         }
                     }
-                    
+
                     <li class="page-item @(paged.HasNextPage ? "" : "disabled")">
                         <a class="page-link" asp-route-page="@(page+1)" aria-label="Next">
                             <i class="fas fa-chevron-right"></i>
@@ -301,22 +306,22 @@
         height: 100%;
     }
 
-    .stat-card:hover {
-        transform: translateY(-5px);
-        box-shadow: 0 15px 35px rgba(0, 0, 0, 0.15);
-    }
+        .stat-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.15);
+        }
 
-    .stat-card.bg-primary {
-        background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-    }
+        .stat-card.bg-primary {
+            background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+        }
 
-    .stat-card.bg-warning {
-        background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
-    }
+        .stat-card.bg-warning {
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+        }
 
-    .stat-card.bg-success {
-        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
-    }
+        .stat-card.bg-success {
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+        }
 
     .stat-icon {
         width: 60px;
@@ -363,11 +368,11 @@
         font-weight: 500;
     }
 
-    .btn-group .btn.active {
-        background: var(--primary);
-        color: white;
-        border-color: var(--primary);
-    }
+        .btn-group .btn.active {
+            background: var(--primary);
+            color: white;
+            border-color: var(--primary);
+        }
 
     /* Student Avatar */
     .student-avatar {
@@ -400,20 +405,20 @@
         margin-bottom: 0;
     }
 
-    .table th {
-        font-weight: 600;
-        font-size: 0.9rem;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        color: var(--gray-600);
-        border-bottom-width: 1px;
-        padding: 1rem;
-    }
+        .table th {
+            font-weight: 600;
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: var(--gray-600);
+            border-bottom-width: 1px;
+            padding: 1rem;
+        }
 
-    .table td {
-        padding: 1rem;
-        vertical-align: middle;
-    }
+        .table td {
+            padding: 1rem;
+            vertical-align: middle;
+        }
 
     .table-hover tbody tr:hover {
         background: var(--gray-50);
@@ -426,25 +431,25 @@
         border-radius: 40px;
     }
 
-    .badge.bg-warning {
-        background: #fef3c7 !important;
-        color: #92400e;
-    }
+        .badge.bg-warning {
+            background: #fef3c7 !important;
+            color: #92400e;
+        }
 
-    .badge.bg-info {
-        background: #e0f2fe !important;
-        color: #0369a1;
-    }
+        .badge.bg-info {
+            background: #e0f2fe !important;
+            color: #0369a1;
+        }
 
-    .badge.bg-success {
-        background: #d1fae5 !important;
-        color: #065f46;
-    }
+        .badge.bg-success {
+            background: #d1fae5 !important;
+            color: #065f46;
+        }
 
-    .badge.bg-secondary {
-        background: #f3f4f6 !important;
-        color: #4b5563;
-    }
+        .badge.bg-secondary {
+            background: #f3f4f6 !important;
+            color: #4b5563;
+        }
 
     /* Buttons */
     .btn-sm {
@@ -458,10 +463,10 @@
         border: none;
     }
 
-    .btn-success:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 5px 15px rgba(16, 185, 129, 0.3);
-    }
+        .btn-success:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(16, 185, 129, 0.3);
+        }
 
     /* Empty State */
     .empty-state {
@@ -496,10 +501,10 @@
         text-align: center;
     }
 
-    .page-link:hover {
-        background: var(--gray-100);
-        color: var(--primary);
-    }
+        .page-link:hover {
+            background: var(--gray-100);
+            color: var(--primary);
+        }
 
     .page-item.active .page-link {
         background: var(--primary);
@@ -512,13 +517,52 @@
     }
 
     /* Status badges */
-    .status-badge { display:inline-block; padding:.3rem .75rem; border-radius:40px; font-size:.75rem; font-weight:500; white-space:nowrap; }
-    .badge-draft         { background:#f1f0e8; color:#5f5e5a; }
-    .badge-submitted     { background:#faeeda; color:#633806; }
-    .badge-interim       { background:#e1f5ee; color:#085041; }
-    .badge-interim-sent  { background:#9fe1cb; color:#04342c; }
-    .badge-final         { background:#e6f1fb; color:#0c447c; }
-    .badge-completed     { background:#fef3c7; color:#92400e; }
-    .badge-released      { background:#639922; color:#fff; }
-    .badge-secondary     { background:#f3f4f6; color:#4b5563; }
+    .status-badge {
+        display: inline-block;
+        padding: .3rem .75rem;
+        border-radius: 40px;
+        font-size: .75rem;
+        font-weight: 500;
+        white-space: nowrap;
+    }
+
+    .badge-draft {
+        background: #f1f0e8;
+        color: #5f5e5a;
+    }
+
+    .badge-submitted {
+        background: #faeeda;
+        color: #633806;
+    }
+
+    .badge-interim {
+        background: #e1f5ee;
+        color: #085041;
+    }
+
+    .badge-interim-sent {
+        background: #9fe1cb;
+        color: #04342c;
+    }
+
+    .badge-final {
+        background: #e6f1fb;
+        color: #0c447c;
+    }
+
+    .badge-completed {
+        background: #fef3c7;
+        color: #92400e;
+    }
+
+    .badge-released {
+        background: #639922;
+        color: #fff;
+    }
+
+    .badge-secondary {
+        background: #f3f4f6;
+        color: #4b5563;
+    }
 </style>

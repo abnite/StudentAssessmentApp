@@ -31,6 +31,11 @@ public class FeedbackService : IFeedbackService
     private static string? SerializePerSkillNotes(IDictionary<string, string>? notes)
         => notes == null ? null : JsonConvert.SerializeObject(notes);
 
+    private static bool IsLocked(StudentAssessment sa)
+        => sa.Status == AssessmentStatus.Completed
+        || sa.Status == AssessmentStatus.FinalSentToStudent
+        || sa.ReviewedAtUtc.HasValue;
+
     // ── Final Review (Steps 3 – 5) ────────────────────────────────────────────
 
     public async Task SaveFeedbackAsync(
@@ -41,6 +46,12 @@ public class FeedbackService : IFeedbackService
         IDictionary<string, int>? advisorScores = null)
     {
         var sa = await LoadAssessmentForAdvisorAsync(studentAssessmentId, advisorId);
+
+        if (sa.FinalSelfSubmittedAtUtc == null)
+            throw new InvalidOperationException("The student must submit the final self-assessment before the advisor can begin the final review.");
+
+        if (IsLocked(sa))
+            throw new InvalidOperationException("This assessment is locked because the final review has already been completed.");
 
         // Persist final advisor scores
         if (advisorScores != null && advisorScores.Any())
@@ -73,15 +84,13 @@ public class FeedbackService : IFeedbackService
         }
 
         // Advance to FinalInProgress only — do NOT set Completed here
-        if (sa.Status != AssessmentStatus.FinalInProgress &&
-            sa.Status != AssessmentStatus.Completed &&
-            sa.Status != AssessmentStatus.FinalSentToStudent)
+        if (sa.Status != AssessmentStatus.FinalInProgress)
             sa.Status = AssessmentStatus.FinalInProgress;
 
         await _db.SaveChangesAsync();
     }
 
-    public async Task CompleteReviewAsync(string studentAssessmentId)
+    public async Task CompleteReviewAsync(string studentAssessmentId, string advisorId)
     {
         // Must have a saved FINAL feedback record first
         var fb = await _db.AdvisorFeedbacks
@@ -90,9 +99,16 @@ public class FeedbackService : IFeedbackService
                                    && (f.IsDeleted != true))
             ?? throw new KeyNotFoundException("Save the final review before completing.");
 
-        var sa = await _db.StudentAssessments
-                          .FirstOrDefaultAsync(x => x.Id == studentAssessmentId && (x.IsDeleted != true))
-                 ?? throw new KeyNotFoundException("Student assessment not found.");
+        var sa = await LoadAssessmentForAdvisorAsync(studentAssessmentId, advisorId);
+
+        if (sa.FinalSelfSubmittedAtUtc == null)
+            throw new InvalidOperationException("The student must submit the final self-assessment before the final review can be completed.");
+
+        if (IsLocked(sa))
+            throw new InvalidOperationException("This assessment is already locked.");
+
+        if (sa.Ratings.Any(r => !r.AdvisorScore.HasValue))
+            throw new InvalidOperationException("Set advisor scores for every skill before completing the review.");
 
         // Completed = advisor done internally. Student cannot see results until SendFinalToStudentAsync.
         sa.Status        = AssessmentStatus.Completed;
@@ -129,7 +145,7 @@ public class FeedbackService : IFeedbackService
 
         // #4 fix: prevent editing interim after final review has started
         if (sa.Status >= AssessmentStatus.FinalInProgress)
-            throw new InvalidOperationException("Cannot modify the interim review after the final review has started.");
+            throw new InvalidOperationException("Cannot modify the interim review after the final self-assessment has been submitted or the final review has started.");
 
         // Persist interim scores
         if (interimScores != null && interimScores.Any())
